@@ -128,6 +128,10 @@ def create_app(simulator: Any | None = None, *, cors_origins: list[str] | None =
         for name, svc in simulator.registry.all().items():
             if name in ("simulator", "oracle_erp", "external_source", "bss", "nss", "oss"):
                 continue
+            # WXCC loads its data lazily and is seeded only on demand: its
+            # seed_data() needs a SeedDataRequest and adds tasks on each call.
+            if name == "wxcc":
+                continue
             try:
                 if hasattr(svc, "ensure_loaded"):
                     await svc.ensure_loaded()
