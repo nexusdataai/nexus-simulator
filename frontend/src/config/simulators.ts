@@ -3,7 +3,7 @@
  * `id` is the URL segment (/simulators/:id), `service` is the key the backend
  * uses in /api/v1/simulators, `apiPath` is the system's own API root.
  */
-export type DomainId = 'supply-chain' | 'telecom';
+export type DomainId = 'supply-chain' | 'telecom' | 'other';
 
 export type SimAction = 'load' | 'seed' | 'reset';
 
@@ -24,11 +24,14 @@ export interface SimulatorDef {
   backbone?: boolean;
   /** Google Drive, social listening and uploads (not warehouse tables). */
   artifacts?: boolean;
+  /** Webex Contact Center task/recording simulator (WXCC API shape). */
+  wxcc?: boolean;
 }
 
 export const DOMAINS: { id: DomainId; title: string; description: string }[] = [
   { id: 'supply-chain', title: 'Supply chain', description: 'ERP, CPQ, CRM and external feeds for planning and fulfilment.' },
   { id: 'telecom', title: 'Telecom', description: 'BSS, NSS and OSS layers generated from the Telco AI Backbone as tables, files, APIs and streams.' },
+  { id: 'other', title: 'Other', description: 'Contact-center and telco practice systems used by RevUp and journey testing.' },
 ];
 
 export const SIMULATORS: SimulatorDef[] = [
@@ -41,6 +44,18 @@ export const SIMULATORS: SimulatorDef[] = [
   { id: 'bss', service: 'bss', name: 'BSS', short: 'BSS', description: 'Business support systems: CRM, billing, care, campaigns and number porting.', apiPath: '/api/v1/bss-simulator', domain: 'telecom', logo: 'bss', actions: [], backbone: true },
   { id: 'nss', service: 'nss', name: 'NSS', short: 'NSS', description: 'Network switching: usage aggregates, quality of experience, attach and VoLTE failures, policy throttling.', apiPath: '/api/v1/nss-simulator', domain: 'telecom', logo: 'nss', actions: [], backbone: true },
   { id: 'oss', service: 'oss', name: 'OSS', short: 'OSS', description: 'Operations support systems: cell KPIs, alarms, maintenance and trouble tickets.', apiPath: '/api/v1/oss-simulator', domain: 'telecom', logo: 'oss', actions: [], backbone: true },
+  {
+    id: 'wxcc',
+    service: 'wxcc',
+    name: 'Webex Contact Center',
+    short: 'WXCC',
+    description: 'Simulated Webex CC tasks, recordings and admin flows for Telco RevUp call-processing journeys.',
+    apiPath: '/api/v1/simulator',
+    domain: 'other',
+    logo: 'webex',
+    actions: [],
+    wxcc: true,
+  },
 ];
 
 export const DEFAULT_SIM = SIMULATORS[0].id;

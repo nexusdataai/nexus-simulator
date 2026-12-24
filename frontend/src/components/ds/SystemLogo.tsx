@@ -38,6 +38,7 @@ const DEFS: Record<string, Def> = {
   bss: { icon: 'users', name: 'BSS' },
   nss: { icon: 'network', name: 'NSS' },
   oss: { icon: 'activity', name: 'OSS' },
+  webex: { icon: 'activity', name: 'Webex Contact Center' },
 };
 
 /** Every spelling the backend and the UI use for a system. */
@@ -51,6 +52,7 @@ const ALIASES: Record<string, string> = {
   file_uploads: 'files', file_upload: 'files', 'sample-files': 'files', uploads: 'files',
   'knowledge-base': 'knowledge', knowledgebase: 'knowledge',
   'bss-studio': 'langflow', external_systems: 'external',
+  wxcc: 'webex', webex_cc: 'webex', 'webex-contact-center': 'webex',
 };
 
 export function resolveSystem(system?: string | null): { key: string; def: Def | null } {

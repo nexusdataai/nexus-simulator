@@ -12,6 +12,7 @@ import { RowsSheet } from '@/components/sim/RowsSheet';
 import { SystemFacts, SystemHeader } from '@/components/sim/SystemHeader';
 import { BackbonePanel } from '@/components/sim/BackbonePanel';
 import { ExternalSourcesPanel } from '@/components/sim/ExternalSourcesPanel';
+import { WXCCSimulatorPanel } from '@/components/wxcc-simulator';
 import { DEFAULT_SIM, DOMAINS, SIMULATORS, simById, type SimAction, type SimulatorDef } from '@/config/simulators';
 import { useLoad } from '@/hooks/useLoad';
 import { compact, errorText } from '@/core/format';
@@ -173,7 +174,15 @@ export default function SystemsPage() {
 
       <div className="min-w-0 flex-1">
         <div className="page">
-          {sim.backbone ? (
+          {sim.wxcc ? (
+            <div key={sim.id} className="space-y-4">
+              <SystemHeader sim={sim} status={null} loading={false} actions={null} />
+              <p className="text-sm text-muted-foreground max-w-3xl">
+                Practice Webex Contact Center tasks and recordings. Telco RevUp journeys read this API when WXCC simulator mode is enabled.
+              </p>
+              <WXCCSimulatorPanel />
+            </div>
+          ) : sim.backbone ? (
             <BackbonePanel key={sim.id} sim={sim} />
           ) : sim.artifacts ? (
             <ExternalSourcesPanel key={sim.id} sim={sim} api={systemApi(sim.apiPath)} />

@@ -8,11 +8,35 @@ from ..vendor_catalog import build_system_catalog
 
 router = APIRouter(prefix="/api/v1/simulators", tags=["simulators"])
 
-_PRIMARY = ("sfdc", "oracle", "sap", "external", "tpm", "sourcing", "bss", "nss", "oss")
+_PRIMARY = ("sfdc", "oracle", "sap", "external", "tpm", "sourcing", "bss", "nss", "oss", "wxcc")
 
 _LEGACY_TELCO = ("telco_golden", "telco_sources")
 
 _VENDOR_API = frozenset({"sfdc", "oracle", "sap"})
+
+
+async def _wxcc_catalog_status(wxcc) -> dict:
+    """Map WXCC plugin status to the shared SimStatus shape for the UI catalog."""
+    st = await wxcc.get_status()
+    tasks = int(getattr(st, "task_count", 0) or 0)
+    recordings = int(getattr(st, "recording_count", 0) or 0)
+    enabled = bool(getattr(st, "enabled", True))
+    return {
+        "enabled": enabled,
+        "loaded": enabled and (tasks > 0 or recordings > 0),
+        "bucket": getattr(st, "bucket", "") or "",
+        "prefix": getattr(st, "prefix", "") or "",
+        "table_count": 0,
+        "tables_with_data": 0,
+        "total_rows": tasks + recordings,
+        "file_count": recordings,
+        "api_count": 0,
+        "stream_count": 0,
+        "task_count": tasks,
+        "recording_count": recordings,
+        "org_id": getattr(st, "org_id", "") or "",
+        "last_updated": getattr(st, "last_updated", None),
+    }
 
 
 async def _catalog_status(svc, name: str) -> dict:
@@ -57,6 +81,13 @@ async def list_simulators(request: Request):
         raise HTTPException(status_code=503, detail="simulator not initialised")
     items = []
     for name in _PRIMARY:
+        if name == "wxcc":
+            wxcc = getattr(sim, "wxcc", None)
+            if wxcc is None:
+                continue
+            status = await _wxcc_catalog_status(wxcc)
+            items.append({"service": name, **status})
+            continue
         svc = sim.registry.get(name)
         if svc is None:
             continue
@@ -76,6 +107,13 @@ async def get_simulator(service: str, request: Request):
     sim = getattr(request.app.state, "simulator", None)
     if sim is None:
         raise HTTPException(status_code=503, detail="simulator not initialised")
+    if service == "wxcc":
+        wxcc = getattr(sim, "wxcc", None)
+        if wxcc is None:
+            raise HTTPException(status_code=404, detail="simulator not found: wxcc")
+        status = await _wxcc_catalog_status(wxcc)
+        return {"service": service, **status, "tables": []}
+
     svc = sim.registry.get(service)
     if svc is None:
         raise HTTPException(status_code=404, detail=f"simulator not found: {service}")
