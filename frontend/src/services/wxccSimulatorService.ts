@@ -158,6 +158,15 @@ export interface SampleRecordingUploadResponse {
 interface SimulatorConfig {
   baseUrl: string;
   timeout: number;
+  simToken: string;
+  orgId: string;
+}
+
+export interface ApiVerificationStep {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail?: string;
 }
 
 let cachedConfig: SimulatorConfig | null = null;
@@ -165,6 +174,8 @@ let configLoadPromise: Promise<SimulatorConfig | null> | null = null;
 
 // Default API URL (empty = use nginx proxy to internal backend service)
 const DEFAULT_API_URL = '';
+const DEFAULT_SIM_TOKEN = 'test-token-12345';
+const DEFAULT_ORG_ID = 'sim-org-001';
 
 // API base path for simulator endpoints
 const SIMULATOR_API_PATH = '/api/v1/simulator';
@@ -225,7 +236,9 @@ class WXCCSimulatorService {
         // Use api.baseUrl - simulator is integrated with the API server
         cachedConfig = {
           baseUrl: config.api?.baseUrl || DEFAULT_API_URL,
-          timeout: config.api?.timeout || 30000
+          timeout: config.api?.timeout || 30000,
+          simToken: config.wxcc?.simToken || DEFAULT_SIM_TOKEN,
+          orgId: config.wxcc?.orgId || DEFAULT_ORG_ID,
         };
 
         console.log('✅ Simulator config loaded:', { baseUrl: cachedConfig.baseUrl });
@@ -240,7 +253,9 @@ class WXCCSimulatorService {
     if (!result) {
       return {
         baseUrl: DEFAULT_API_URL,
-        timeout: 30000
+        timeout: 30000,
+        simToken: DEFAULT_SIM_TOKEN,
+        orgId: DEFAULT_ORG_ID,
       };
     }
     return result;
@@ -268,11 +283,23 @@ class WXCCSimulatorService {
   /**
    * Create headers for API requests
    */
-  private createHeaders(): Record<string, string> {
-    return {
+  private async createHeaders(includeAuth = false): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'Accept': 'application/json'
+      'Accept': 'application/json',
     };
+    if (includeAuth) {
+      const config = await this.loadConfig();
+      if (config.simToken) {
+        headers.Authorization = `Bearer ${config.simToken}`;
+      }
+    }
+    return headers;
+  }
+
+  clearConfigCache(): void {
+    cachedConfig = null;
+    configLoadPromise = null;
   }
 
   /**
@@ -309,7 +336,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'GET',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         signal: controller.signal
       });
 
@@ -402,7 +429,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'GET',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         signal: controller.signal
       });
 
@@ -445,7 +472,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(true),
         body: JSON.stringify({ query: { taskIds } }),
         signal: controller.signal
       });
@@ -489,7 +516,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         body: JSON.stringify(request),
         signal: controller.signal
       });
@@ -530,7 +557,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         signal: controller.signal
       });
 
@@ -582,7 +609,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'GET',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(true),
         signal: controller.signal
       });
 
@@ -598,14 +625,6 @@ class WXCCSimulatorService {
       clearTimeout(timeoutId);
       throw this.handleError(error, 'Get recording URL failed');
     }
-  }
-
-  /**
-   * Clear cached configuration
-   */
-  clearConfigCache(): void {
-    cachedConfig = null;
-    configLoadPromise = null;
   }
 
   // ============================================================================
@@ -626,7 +645,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'GET',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         signal: controller.signal
       });
 
@@ -694,7 +713,7 @@ class WXCCSimulatorService {
     try {
       const response = await fetch(url, {
         method: 'DELETE',
-        headers: this.createHeaders(),
+        headers: await this.createHeaders(),
         signal: controller.signal
       });
 
@@ -710,6 +729,81 @@ class WXCCSimulatorService {
       clearTimeout(timeoutId);
       throw this.handleError(error, 'Delete sample recording failed');
     }
+  }
+
+  /**
+   * Ordered API verification checklist (health → status → seed → tasks → captures).
+   */
+  async runApiVerification(options?: { seedTasks?: number }): Promise<ApiVerificationStep[]> {
+    const steps: ApiVerificationStep[] = [];
+    const seedCount = options?.seedTasks ?? 2;
+
+    try {
+      const health = await this.healthCheck();
+      steps.push({
+        id: 'health',
+        label: 'GET /health',
+        ok: health.status === 'healthy' || health.enabled === true,
+        detail: health.status,
+      });
+    } catch (e) {
+      steps.push({ id: 'health', label: 'GET /health', ok: false, detail: String(e) });
+      return steps;
+    }
+
+    try {
+      const status = await this.getStatus();
+      steps.push({
+        id: 'status',
+        label: 'GET /status',
+        ok: status.enabled !== false,
+        detail: `${status.task_count ?? 0} tasks`,
+      });
+    } catch (e) {
+      steps.push({ id: 'status', label: 'GET /status', ok: false, detail: String(e) });
+      return steps;
+    }
+
+    try {
+      await this.resetData();
+      await this.seedData({
+        num_tasks: seedCount,
+        include_recordings: true,
+        days_back: 1,
+        use_current_time: true,
+      });
+      steps.push({ id: 'seed', label: 'POST /seed', ok: true, detail: `${seedCount} tasks` });
+    } catch (e) {
+      steps.push({ id: 'seed', label: 'POST /seed', ok: false, detail: String(e) });
+      return steps;
+    }
+
+    try {
+      const tasks = await this.getTasks({ pageSize: 50 });
+      const count = tasks.data?.length ?? 0;
+      steps.push({
+        id: 'tasks',
+        label: 'GET /tasks',
+        ok: count >= seedCount,
+        detail: `${count} returned`,
+      });
+      if (count > 0 && tasks.data![0].id) {
+        const caps = await this.getCaptures([tasks.data![0].id]);
+        const recs = caps.data?.[0]?.recording?.length ?? 0;
+        steps.push({
+          id: 'captures',
+          label: 'POST /captures/query',
+          ok: recs > 0,
+          detail: `${recs} recording(s)`,
+        });
+      } else {
+        steps.push({ id: 'captures', label: 'POST /captures/query', ok: false, detail: 'no tasks' });
+      }
+    } catch (e) {
+      steps.push({ id: 'tasks', label: 'GET /tasks', ok: false, detail: String(e) });
+    }
+
+    return steps;
   }
 }
 

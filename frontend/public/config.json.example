@@ -1,0 +1,10 @@
+{
+  "api": {
+    "baseUrl": "",
+    "timeout": 30000
+  },
+  "wxcc": {
+    "simToken": "test-token-12345",
+    "orgId": "sim-org-001"
+  }
+}

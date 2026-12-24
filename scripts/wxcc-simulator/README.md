@@ -61,9 +61,9 @@ python scripts/wxcc-simulator/seed_simulator.py --bucket your-bucket --tasks 20
 ```bash
 cd scripts/call-scripts
 
-# Point to simulator instead of real WXCC
-export WEBEX_BASE_URL=http://localhost:8000/v1
-export ACCESS_TOKEN=test-token-12345
+# Point call-scripts at Nexus simulator (canonical mount)
+export WXCC_SIMULATOR_BASE_URL=http://localhost:8000/api/v1/simulator
+export WXCC_SIM_TOKEN=test-token-12345
 
 python test_wxcc.py
 ```
@@ -93,6 +93,15 @@ All APIs are mounted at `/api/v1/simulator`:
 | `/api/v1/simulator/seed` | POST | Seed sample data |
 | `/api/v1/simulator/reset` | POST | Reset all data |
 | `/api/v1/simulator/health` | GET | Health check |
+
+### Verification
+
+```bash
+python3 scripts/wxcc-simulator/check_route_parity.py
+./scripts/wxcc-simulator/verify-api.sh   # BASE_URL defaults to http://127.0.0.1:30802
+```
+
+Mock Webex connector (same host): `/api/v1/webex/*` — see [docs/webex/API_INVENTORY.md](../../docs/webex/API_INVENTORY.md).
 
 ## Local Recordings
 

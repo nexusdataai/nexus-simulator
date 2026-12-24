@@ -200,6 +200,8 @@ class WXCCSimulatorService:
         self._local_recordings: list[str] | None = None  # Cache for local recording files
 
         # Use LRU cache for sample recordings instead of unbounded list
+        self._inline_recordings: dict[str, tuple[bytes, str]] = {}
+
         self._sample_cache = LRUBytesCache(
             max_items=MAX_SAMPLE_FILES,
             max_size_bytes=MAX_SAMPLE_CACHE_SIZE_BYTES
@@ -463,6 +465,12 @@ class WXCCSimulatorService:
         ):
             return self._data_cache
 
+        if not self.enabled:
+            if self._data_cache is None:
+                self._data_cache = SimulatorData(org_id=self.org_id)
+                self._cache_timestamp = datetime.utcnow()
+            return self._data_cache
+
         redis_key = f"sim:wxcc:data:{self.org_id}"
         try:
             from . import _redis as redis_client
@@ -512,6 +520,9 @@ class WXCCSimulatorService:
             return
 
         self._data_cache.updated_at = datetime.utcnow()
+
+        if not self.enabled:
+            return
 
         try:
             from . import _redis as redis_client
@@ -659,6 +670,14 @@ class WXCCSimulatorService:
 
         if not stored_rec:
             logger.warning(f"Recording not found: {recording_id}")
+            return None, None
+
+        if recording_id in self._inline_recordings:
+            content, content_type = self._inline_recordings[recording_id]
+            logger.info(f"Streaming inline recording {recording_id}: {len(content)} bytes")
+            return content, content_type
+
+        if not self.enabled:
             return None, None
 
         try:
@@ -1127,7 +1146,11 @@ class WXCCSimulatorService:
                 # Try to use local recording files first
                 local_recordings = self._get_local_recordings()
                 # Try S3 sample recordings if no local files
-                s3_samples = self._get_sample_recordings_from_s3() if not local_recordings else []
+                s3_samples = (
+                    self._get_sample_recordings_from_s3()
+                    if not local_recordings and self.enabled
+                    else []
+                )
 
                 if local_recordings:
                     # Randomly pick a local recording
@@ -1143,12 +1166,15 @@ class WXCCSimulatorService:
                         with open(local_file, 'rb') as f:
                             file_content = f.read()
 
-                        self.s3_client.put_object(
-                            Bucket=self.bucket,
-                            Key=s3_key,
-                            Body=file_content,
-                            ContentType=content_type
-                        )
+                        if self.enabled:
+                            self.s3_client.put_object(
+                                Bucket=self.bucket,
+                                Key=s3_key,
+                                Body=file_content,
+                                ContentType=content_type,
+                            )
+                        else:
+                            self._inline_recordings[recording_id] = (file_content, content_type)
                         file_size = len(file_content)
                         logger.debug(f"✓ Uploaded local recording: {file_name} -> {s3_key} ({file_size:,} bytes)")
                     except Exception as e:
@@ -1163,12 +1189,15 @@ class WXCCSimulatorService:
                     content_type = self._get_content_type(sample_filename)
 
                     try:
-                        self.s3_client.put_object(
-                            Bucket=self.bucket,
-                            Key=s3_key,
-                            Body=sample_bytes,
-                            ContentType=content_type
-                        )
+                        if self.enabled:
+                            self.s3_client.put_object(
+                                Bucket=self.bucket,
+                                Key=s3_key,
+                                Body=sample_bytes,
+                                ContentType=content_type,
+                            )
+                        else:
+                            self._inline_recordings[recording_id] = (sample_bytes, content_type)
                         file_size = len(sample_bytes)
                         file_name = sample_filename
                         logger.debug(f"Used S3 sample recording: {file_name} -> {s3_key}")
@@ -1190,12 +1219,15 @@ class WXCCSimulatorService:
                     file_content = self._generate_test_wav(test_duration)
 
                     try:
-                        self.s3_client.put_object(
-                            Bucket=self.bucket,
-                            Key=s3_key,
-                            Body=file_content,
-                            ContentType=content_type
-                        )
+                        if self.enabled:
+                            self.s3_client.put_object(
+                                Bucket=self.bucket,
+                                Key=s3_key,
+                                Body=file_content,
+                                ContentType=content_type,
+                            )
+                        else:
+                            self._inline_recordings[recording_id] = (file_content, content_type)
                         file_size = len(file_content)
                         logger.debug(f"Generated synthetic audio: {test_duration}s WAV file")
                     except Exception as e:
@@ -1282,14 +1314,17 @@ class WXCCSimulatorService:
         recording_count = len(data.recordings)
 
         # Delete all recording files from S3
-        for stored_rec in data.recordings.values():
-            try:
-                self.s3_client.delete_object(
-                    Bucket=self.bucket,
-                    Key=stored_rec.s3_key
-                )
-            except Exception as e:
-                logger.warning(f"Failed to delete recording: {e}")
+        if self.enabled:
+            for stored_rec in data.recordings.values():
+                try:
+                    self.s3_client.delete_object(
+                        Bucket=self.bucket,
+                        Key=stored_rec.s3_key,
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to delete recording: {e}")
+
+        self._inline_recordings.clear()
 
         # Reset data
         data.tasks = {}

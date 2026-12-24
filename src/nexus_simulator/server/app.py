@@ -30,6 +30,7 @@ from .routers import telco_sources as telco_sources_router
 from .routers import telco_sources_admin as telco_sources_admin_router
 from .routers import tmf_telco as tmf_telco_router
 from .routers import tpm as tpm_router
+from .routers import webex_connector as webex_connector_router
 from .routers import wxcc as wxcc_router
 from .routers.connectors import external_connector_api
 from .routers.connectors import oracle_erp_connector_api
@@ -44,6 +45,7 @@ from .routers import vendor_apis as vendor_apis_router
 logger = logging.getLogger(__name__)
 
 WXCC_PREFIX = "/api/v1/simulator"
+WEBEX_CONNECTOR_PREFIX = "/api/v1/webex"
 SFDC_PREFIX = "/api/v1/sfdc-simulator"
 ORACLE_ERP_PREFIX = "/api/v1/oracle-erp-simulator"
 SAP_PREFIX = "/api/v1/sap-simulator"
@@ -84,6 +86,12 @@ def create_app(simulator: Any | None = None, *, cors_origins: list[str] | None =
     app.include_router(catalog_router.router)
     app.include_router(fdw_router.router)
     app.include_router(wxcc_router.router, prefix=WXCC_PREFIX, tags=["WXCC Simulator"])
+    if simulator is not None and getattr(simulator, "wxcc", None) is not None:
+        app.include_router(
+            webex_connector_router.router,
+            prefix=WEBEX_CONNECTOR_PREFIX,
+            tags=["Webex Connector (simulated)"],
+        )
     app.include_router(sfdc_router.router, prefix=SFDC_PREFIX, tags=["SFDC Simulator"])
     app.include_router(oracle_erp_router.router, prefix=ORACLE_ERP_PREFIX, tags=["Oracle ERP Simulator"])
     app.include_router(sap_router.router, prefix=SAP_PREFIX, tags=["SAP Simulator"])

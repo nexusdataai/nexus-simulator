@@ -35,7 +35,8 @@ import {
   SimulatorStatus,
   Task,
   Recording,
-  WXCCSimulatorError
+  WXCCSimulatorError,
+  type ApiVerificationStep,
 } from '@/services/wxccSimulatorService';
 
 // ============================================================================
@@ -89,6 +90,9 @@ export function WXCCSimulatorPanel() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [selectedTaskRecordings, setSelectedTaskRecordings] = useState<Recording[]>([]);
   const [showTaskDetails, setShowTaskDetails] = useState(false);
+
+  const [verifySteps, setVerifySteps] = useState<ApiVerificationStep[] | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
 
   // ============================================================================
   // Server URL Management
@@ -412,6 +416,58 @@ export function WXCCSimulatorPanel() {
           onRefresh={fetchStatus}
         />
         <SimulatorStatistics tasks={state.tasks} />
+      </div>
+
+      {/* API verification */}
+      <div className="border rounded-lg p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-medium">API verification</h3>
+            <p className="text-xs text-muted-foreground">
+              Runs health, status, seed, tasks, and captures against the simulator API.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={isSimulatorDisabled || isVerifying}
+            onClick={async () => {
+              setIsVerifying(true);
+              setVerifySteps(null);
+              try {
+                const steps = await wxccSimulatorService.runApiVerification({ seedTasks: 2 });
+                setVerifySteps(steps);
+                const allOk = steps.every((s) => s.ok);
+                toast({
+                  title: allOk ? 'API verification passed' : 'API verification had failures',
+                  variant: allOk ? 'default' : 'destructive',
+                });
+                await refreshAll();
+              } catch (e) {
+                toast({
+                  title: 'Verification failed',
+                  description: e instanceof Error ? e.message : String(e),
+                  variant: 'destructive',
+                });
+              } finally {
+                setIsVerifying(false);
+              }
+            }}
+          >
+            {isVerifying ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+            Run checks
+          </Button>
+        </div>
+        {verifySteps && (
+          <ul className="text-sm space-y-1">
+            {verifySteps.map((step) => (
+              <li key={step.id} className={step.ok ? 'text-green-700 dark:text-green-400' : 'text-destructive'}>
+                {step.ok ? '✓' : '✗'} {step.label}
+                {step.detail ? ` — ${step.detail}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Sample Recordings (collapsible) */}
