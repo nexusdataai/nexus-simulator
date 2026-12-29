@@ -91,6 +91,19 @@ def _get_wxcc(request: Request) -> Any:
     return wxcc
 
 
+def _effective_wxcc_base(requested: str | None) -> str:
+    """Use public WXCC simulator URL unless caller already passed a simulator API base."""
+    sim_base = _wxcc_api_base().rstrip("/")
+    if not requested or not str(requested).strip():
+        return sim_base
+    req = str(requested).strip().rstrip("/")
+    if "/api/v1/simulator" in req:
+        return req
+    if "cisco.com" in req.lower():
+        return sim_base
+    return req
+
+
 def _get_mock(request: Request) -> WebexConnectorMockService:
     mock = getattr(request.app.state, "webex_connector_mock", None)
     if mock is None:
@@ -234,8 +247,7 @@ async def exchange_authorization_code(request: Request, body: ExchangeCodeReques
             status_code=400,
             detail={"error": "Token exchange failed", "message": str(e)},
         ) from e
-    sim_base = _wxcc_api_base()
-    effective_base = body.base_url if body.base_url and "/api/v1/simulator" in body.base_url else sim_base
+    effective_base = _effective_wxcc_base(body.base_url)
     service.save_webex_config(
         client_id=body.client_id,
         client_secret=body.client_secret,
@@ -264,7 +276,7 @@ async def save_direct_tokens(request: Request, body: SaveDirectTokensRequest) ->
         access_token=body.access_token,
         refresh_token=body.refresh_token,
         redirect_uri=body.redirect_uri,
-        base_url=body.base_url,
+        base_url=_effective_wxcc_base(body.base_url),
         expires_at=body.expires_at,
     )
     return {
