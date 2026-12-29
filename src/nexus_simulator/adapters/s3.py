@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import os
 from collections.abc import Iterable
 from typing import Any, BinaryIO
 
@@ -32,6 +33,29 @@ except ImportError:
 from ..errors import StorageError
 
 s3_logger = logger.bind(component="s3-adapter")
+
+
+def create_s3_client(region: str | None = None) -> Any:
+    """Boto3 S3 client aligned with local K3s (MinIO) and LocalStack env conventions."""
+    if not BOTO3_AVAILABLE:
+        raise StorageError("boto3 is not installed. Install nexus-simulator[aws].")
+
+    endpoint_url = os.environ.get("AWS_ENDPOINT_URL_S3") or os.environ.get("AWS_ENDPOINT_URL")
+    if not endpoint_url and os.environ.get("USE_LOCALSTACK", "false").lower() == "true":
+        endpoint_url = "http://localhost:4566"
+
+    kwargs: dict[str, Any] = {
+        "region_name": region or os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1",
+    }
+    if endpoint_url:
+        kwargs["endpoint_url"] = endpoint_url
+        access_key = os.environ.get("AWS_ACCESS_KEY_ID")
+        secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
+        if access_key and secret_key:
+            kwargs["aws_access_key_id"] = access_key
+            kwargs["aws_secret_access_key"] = secret_key
+
+    return boto3.client("s3", **kwargs)
 
 
 class S3StorageBackend:
@@ -64,7 +88,7 @@ class S3StorageBackend:
 
     def _s3(self) -> Any:
         if self._client is None:
-            self._client = boto3.client("s3", region_name=self._region)
+            self._client = create_s3_client(self._region)
         return self._client
 
     async def get_json(self, key: str) -> Any | None:

@@ -19,6 +19,8 @@ from typing import Any
 
 from loguru import logger
 
+from nexus_simulator.adapters.s3 import create_s3_client
+
 try:
     import boto3
     from botocore.exceptions import ClientError, NoCredentialsError  # noqa: F401  - parity with source's import block
@@ -216,22 +218,9 @@ class WXCCSimulatorService:
 
     @property
     def s3_client(self):
-        """Get or create S3 client, with LocalStack support."""
+        """Get or create S3 client (MinIO on local K3s, LocalStack, or real AWS)."""
         if self._s3_client is None and BOTO3_AVAILABLE:
-            use_localstack = os.environ.get('USE_LOCALSTACK', 'false').lower() == 'true'
-
-            if use_localstack:
-                # Use LocalStack endpoint
-                endpoint_url = os.environ.get('AWS_ENDPOINT_URL', 'http://localhost:4566')
-                self._s3_client = boto3.client(
-                    "s3",
-                    region_name=self.region or 'us-east-1',
-                    endpoint_url=endpoint_url,
-                    aws_access_key_id='test',
-                    aws_secret_access_key='test',
-                )
-            else:
-                self._s3_client = boto3.client("s3", region_name=self.region)
+            self._s3_client = create_s3_client(self.region)
         return self._s3_client
 
     def _get_data_key(self) -> str:
