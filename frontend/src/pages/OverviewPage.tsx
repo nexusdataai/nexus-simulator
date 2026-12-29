@@ -115,7 +115,12 @@ export default function OverviewPage({ catalogOnly }: { catalogOnly?: boolean } 
   }, [scoped]);
 
   const [homeTab, setHomeTab] = useUrlTab('dashboard');
-  const open = (id: string) => nav(`/simulators/${id}?tab=workspace`);
+  const open = (id: string) => {
+    const def = SIMULATORS.find(s => s.id === id);
+    const tab = def?.domain;
+    const qs = !tab || tab === 'supply-chain' ? '' : `?tab=${tab}`;
+    nav(`/simulators/${id}${qs}`);
+  };
 
   const seedTelco = async () => {
     const ok = await confirmDialog({

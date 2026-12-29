@@ -93,8 +93,9 @@ export const PAGE_TAB_LABELS: Record<string, Record<string, string>> = {
     apis: 'Vendor APIs',
   },
   '/simulators': {
-    workspace: 'Workspace',
-    catalog: 'All systems',
+    'supply-chain': 'Supply chain',
+    telecom: 'Telecom',
+    other: 'Other',
   },
   '/scenarios': { library: 'Library' },
   '/settings': {

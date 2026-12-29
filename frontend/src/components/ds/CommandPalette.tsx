@@ -62,7 +62,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <CommandSeparator />
         <CommandGroup heading="Systems">
           {SIMULATORS.map(sim => (
-            <CommandItem className="gap-2.5" key={sim.id} value={`${sim.name} ${sim.short} system simulator`} onSelect={() => run(() => nav(`/simulators/${sim.id}`))}>
+            <CommandItem className="gap-2.5" key={sim.id} value={`${sim.name} ${sim.short} system simulator`} onSelect={() => run(() => {
+              const qs = sim.domain === 'supply-chain' ? '' : `?tab=${sim.domain}`;
+              nav(`/simulators/${sim.id}${qs}`);
+            })}>
               <SystemLogo system={sim.logo} size="sm" />
               <span>{sim.name}</span>
             </CommandItem>

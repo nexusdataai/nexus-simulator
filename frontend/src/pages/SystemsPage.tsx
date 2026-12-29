@@ -5,34 +5,30 @@ import { cn } from '@/core/utils';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ds/kit';
 import { Icon, type IconName } from '@/components/ds/Icon';
-import { SystemLogo } from '@/components/ds/SystemLogo';
 import { confirmDialog } from '@/components/ds/confirm';
 import { TableList, type TableListRow } from '@/components/sim/TableList';
 import { RowsSheet } from '@/components/sim/RowsSheet';
 import { SystemFacts, SystemHeader } from '@/components/sim/SystemHeader';
 import { BackbonePanel } from '@/components/sim/BackbonePanel';
 import { ExternalSourcesPanel } from '@/components/sim/ExternalSourcesPanel';
+import { SimulatorsCatalogue } from '@/components/sim/SimulatorsCatalogue';
 import { WXCCSimulatorPanel } from '@/components/wxcc-simulator';
-import { DEFAULT_SIM, DOMAINS, SIMULATORS, simById, type SimAction, type SimulatorDef } from '@/config/simulators';
+import { DOMAINS, simById, type DomainId, type SimAction, type SimulatorDef } from '@/config/simulators';
 import { useLoad } from '@/hooks/useLoad';
-import { compact, errorText } from '@/core/format';
-import { listSimulators, systemApi } from '@/services/api';
+import { errorText } from '@/core/format';
+import { systemApi } from '@/services/api';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTabs';
-import OverviewPage from '@/pages/OverviewPage';
+
+const LEGACY_TABS = new Set(['workspace', 'catalog']);
 
 const SYSTEMS_SECTIONS: TabSection[] = [
   {
-    label: 'Systems',
-    icon: 'server',
-    items: [
-      { value: 'workspace', label: 'Workspace' },
-      { value: 'catalog', label: 'All systems' },
-    ],
+    label: 'Ecosystem',
+    icon: 'layers',
+    items: DOMAINS.map(d => ({ value: d.id, label: d.title })),
   },
 ];
-
-const LAST_KEY = 'nexus-simulator:last-system';
 
 const ACTIONS: Record<SimAction, { label: string; icon: IconName; title: (n: string) => string; description: string; confirm: string; done: string; destructive?: boolean }> = {
   load: {
@@ -134,95 +130,100 @@ function SystemPanel({ sim }: { sim: SimulatorDef }) {
   );
 }
 
+function SimulatorWorkspace({ sim, onBack }: { sim: SimulatorDef; onBack: () => void }) {
+  const domainTitle = DOMAINS.find(d => d.id === sim.domain)?.title ?? 'Systems';
+
+  return (
+    <div className="page space-y-4 pb-12">
+      <Button variant="outline" size="sm" className="gap-2" onClick={onBack}>
+        <Icon name="chevron-left" className="h-4 w-4" />
+        Back to {domainTitle}
+      </Button>
+
+      {sim.wxcc ? (
+        <div key={sim.id} className="space-y-4">
+          <SystemHeader sim={sim} status={null} loading={false} actions={null} />
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            Practice Webex Contact Center tasks and recordings. Telco RevUp journeys read this API when WXCC simulator mode is enabled.
+          </p>
+          <WXCCSimulatorPanel />
+        </div>
+      ) : sim.backbone ? (
+        <BackbonePanel key={sim.id} sim={sim} />
+      ) : sim.artifacts ? (
+        <ExternalSourcesPanel key={sim.id} sim={sim} api={systemApi(sim.apiPath)} />
+      ) : (
+        <SystemPanel key={sim.id} sim={sim} />
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ page */
 
 export default function SystemsPage() {
   const { id } = useParams();
   const nav = useNavigate();
-  const [pageTab, setPageTab] = useUrlTab('workspace');
-  const sim = simById(id);
-  const catalog = useLoad(listSimulators);
-  const rowsOf = React.useMemo(() => new Map((catalog.data || []).map(s => [String(s.service), s.total_rows])), [catalog.data]);
+  const [pageTab, setPageTabRaw] = useUrlTab('supply-chain');
+  const sim = id ? simById(id) : undefined;
 
-  React.useEffect(() => { if (sim) try { sessionStorage.setItem(LAST_KEY, sim.id); } catch { /* private mode */ } }, [sim]);
+  const setPageTab = React.useCallback((v: string) => {
+    if (LEGACY_TABS.has(v)) {
+      setPageTabRaw('supply-chain');
+      return;
+    }
+    setPageTabRaw(v);
+  }, [setPageTabRaw]);
 
-  if (!sim) {
-    let last: string | null = null;
-    try { last = sessionStorage.getItem(LAST_KEY); } catch { /* private mode */ }
-    return <Navigate to={`/simulators/${simById(last)?.id || DEFAULT_SIM}`} replace />;
+  React.useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && LEGACY_TABS.has(t)) setPageTabRaw('supply-chain');
+  }, [setPageTabRaw]);
+
+  const handleTabChange = (value: string) => {
+    if (id) {
+      nav(value === 'supply-chain' ? '/simulators' : `/simulators?tab=${value}`);
+      return;
+    }
+    setPageTab(value);
+  };
+
+  const openSimulator = (simId: string) => {
+    const def = simById(simId);
+    const tab = def?.domain ?? pageTab;
+    const qs = tab === 'supply-chain' ? '' : `?tab=${tab}`;
+    nav(`/simulators/${simId}${qs}`);
+  };
+
+  const backToCatalog = () => {
+    const tab = sim?.domain ?? pageTab;
+    nav(tab === 'supply-chain' ? '/simulators' : `/simulators?tab=${tab}`);
+  };
+
+  if (id && !sim) {
+    return <Navigate to="/simulators" replace />;
   }
 
-  const workspace = (
-    <div className="flex min-h-full flex-col lg:flex-row">
-      <nav aria-label="Systems" className="shrink-0 border-b border-border bg-background lg:sticky lg:top-0 lg:h-[calc(100dvh-var(--topbar-h)-var(--page-tabs-h,0px))] lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-        <div className="scrollbar-hide flex gap-1 overflow-x-auto px-3 py-2 lg:block lg:space-y-5 lg:overflow-visible lg:px-3 lg:py-5">
-          {DOMAINS.map(domain => (
-            <div key={domain.id} className="flex shrink-0 items-center gap-1 lg:block">
-              <div className="eyebrow hidden px-2 pb-1.5 lg:block">{domain.title}</div>
-              <div className="flex gap-1 lg:block lg:space-y-px">
-                {SIMULATORS.filter(s => s.domain === domain.id).map(s => {
-                  const on = s.id === sim.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => nav(`/simulators/${s.id}`)}
-                      aria-current={on ? 'page' : undefined}
-                      className={cn(
-                        'flex h-9 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:w-full lg:px-2',
-                        on ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/70 hover:text-foreground',
-                      )}
-                    >
-                      <SystemLogo system={s.logo} size="sm" />
-                      <span className="min-w-0 flex-1 truncate text-left">{s.name}</span>
-                      <span className="num hidden text-xs text-subtle-foreground lg:block">{compact(rowsOf.get(s.service))}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="mx-2 h-5 w-px shrink-0 bg-border last:hidden lg:hidden" aria-hidden="true" />
-            </div>
-          ))}
-        </div>
-      </nav>
-
-      <div className="min-w-0 flex-1">
-        <div className="page">
-          {sim.wxcc ? (
-            <div key={sim.id} className="space-y-4">
-              <SystemHeader sim={sim} status={null} loading={false} actions={null} />
-              <p className="text-sm text-muted-foreground max-w-3xl">
-                Practice Webex Contact Center tasks and recordings. Telco RevUp journeys read this API when WXCC simulator mode is enabled.
-              </p>
-              <WXCCSimulatorPanel />
-            </div>
-          ) : sim.backbone ? (
-            <BackbonePanel key={sim.id} sim={sim} />
-          ) : sim.artifacts ? (
-            <ExternalSourcesPanel key={sim.id} sim={sim} api={systemApi(sim.apiPath)} />
-          ) : (
-            <SystemPanel key={sim.id} sim={sim} />
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const activeTab = (sim?.domain ?? pageTab) as DomainId;
 
   return (
-    <Tabs value={pageTab} onValueChange={setPageTab} className="flex min-h-full flex-col">
+    <Tabs value={activeTab} onValueChange={handleTabChange} className="flex min-h-full flex-col">
       <PageTabsBar
         title="Systems"
-        description="Open a simulated enterprise system, load or seed data, and exercise APIs and tables."
+        description="Pick an ecosystem tab, then open a simulator to load data, browse tables, and exercise APIs."
         sections={SYSTEMS_SECTIONS}
-        value={pageTab}
-        onChange={setPageTab}
+        value={activeTab}
+        onChange={handleTabChange}
       />
-      <TabsContent value="catalog" className="mt-0 flex-1">
-        <OverviewPage catalogOnly />
-      </TabsContent>
-      <TabsContent value="workspace" className="mt-0 flex min-h-0 flex-1 flex-col">
-        {workspace}
-      </TabsContent>
+      {DOMAINS.map(domain => (
+        <TabsContent key={domain.id} value={domain.id} className="mt-0 flex min-h-0 flex-1 flex-col">
+          {sim ? (
+            <SimulatorWorkspace sim={sim} onBack={backToCatalog} />
+          ) : (
+            <SimulatorsCatalogue domain={domain.id} onOpen={openSimulator} />
+          )}
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }
