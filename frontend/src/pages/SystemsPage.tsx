@@ -22,13 +22,11 @@ import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTab
 
 const LEGACY_TABS = new Set(['workspace', 'catalog']);
 
-const SYSTEMS_SECTIONS: TabSection[] = [
-  {
-    label: 'Ecosystem',
-    icon: 'layers',
-    items: DOMAINS.map(d => ({ value: d.id, label: d.title })),
-  },
-];
+/** One section per domain → single tab row (no nested “Ecosystem” strip). */
+const SYSTEMS_SECTIONS: TabSection[] = DOMAINS.map(d => ({
+  label: d.title,
+  items: [{ value: d.id, label: d.title }],
+}));
 
 const ACTIONS: Record<SimAction, { label: string; icon: IconName; title: (n: string) => string; description: string; confirm: string; done: string; destructive?: boolean }> = {
   load: {
