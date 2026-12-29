@@ -8,7 +8,7 @@ import { num } from '@/core/format';
 import { getSimulatorTables, systemApi, type CatalogTable } from '@/services/api';
 
 /** Every table of every system in one searchable list. */
-export default function TablesPage() {
+export default function TablesPage({ embedded }: { embedded?: boolean } = {}) {
   const [tables, setTables] = React.useState<CatalogTable[]>([]);
   const [pending, setPending] = React.useState(SIMULATORS.length);
   const [failed, setFailed] = React.useState<string[]>([]);
@@ -53,13 +53,15 @@ export default function TablesPage() {
   const source = React.useMemo(() => (openSim ? systemApi(openSim.apiPath) : undefined), [openSim]);
 
   return (
-    <div className="page space-y-5">
-      <PageHeader
-        title="Tables"
-        description={pending > 0
-          ? `Reading the catalogs… ${SIMULATORS.length - pending} of ${SIMULATORS.length} systems`
-          : `${num(tables.length)} tables across ${SIMULATORS.length} systems, ${num(withData)} of them with rows. Select a table to see its data.`}
-      />
+    <div className={embedded ? 'space-y-5 px-4 pb-6 pt-4 sm:px-6 lg:px-8' : 'page space-y-5'}>
+      {!embedded && (
+        <PageHeader
+          title="Tables"
+          description={pending > 0
+            ? `Reading the catalogs… ${SIMULATORS.length - pending} of ${SIMULATORS.length} systems`
+            : `${num(tables.length)} tables across ${SIMULATORS.length} systems, ${num(withData)} of them with rows. Select a table to see its data.`}
+        />
+      )}
 
       {failed.length > 0 && (
         <InlineError onRetry={() => setAttempt(a => a + 1)}>Could not read the tables of {failed.join(', ')}.</InlineError>

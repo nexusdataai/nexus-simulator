@@ -1353,6 +1353,9 @@ class WXCCSimulatorService:
         """
         data = await self._load_data()
 
+        from .public_urls import resolve_simulator_public_urls
+
+        urls = resolve_simulator_public_urls()
         return SimulatorStatus(
             enabled=self.enabled,
             org_id=self.org_id,
@@ -1361,6 +1364,9 @@ class WXCCSimulatorService:
             task_count=len(data.tasks),
             recording_count=len(data.recordings),
             last_updated=data.updated_at,
+            api_base_url=urls["api_base_url"],
+            webex_connector_url=urls["webex_connector_url"],
+            public_origin=urls["public_origin"],
         )
 
     async def get_all_tasks(self) -> list[dict]:

@@ -13,6 +13,12 @@ import { DOMAINS, SIMULATORS, type DomainId, type SimulatorDef } from '@/config/
 import { useLoad } from '@/hooks/useLoad';
 import { ago, dateTime, errorText, num } from '@/core/format';
 import { listSimulators, seedAllTelco, type SimStatus } from '@/services/api';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTabs';
+
+const HOME_SECTIONS: TabSection[] = [
+  { label: 'Overview', icon: 'home', items: [{ value: 'dashboard', label: 'Dashboard' }] },
+];
 
 type Ecosystem = 'all' | DomainId;
 
@@ -70,7 +76,7 @@ function domainTitle(id: Ecosystem): string {
   return DOMAINS.find(d => d.id === id)?.title ?? id;
 }
 
-export default function OverviewPage() {
+export default function OverviewPage({ catalogOnly }: { catalogOnly?: boolean } = {}) {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const ecosystem: Ecosystem = (searchParams.get('ecosystem') as Ecosystem) || 'all';
@@ -108,7 +114,8 @@ export default function OverviewPage() {
     };
   }, [scoped]);
 
-  const open = (id: string) => nav(`/simulators/${id}`);
+  const [homeTab, setHomeTab] = useUrlTab('dashboard');
+  const open = (id: string) => nav(`/simulators/${id}?tab=workspace`);
 
   const seedTelco = async () => {
     const ok = await confirmDialog({
@@ -131,8 +138,9 @@ export default function OverviewPage() {
 
   const domainMeta = ecosystem !== 'all' ? DOMAINS.find(d => d.id === ecosystem) : null;
 
-  return (
-    <div className="page space-y-5">
+  const body = (
+    <div className={catalogOnly ? 'space-y-5' : 'page space-y-5'}>
+      {!catalogOnly && (
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <p className="eyebrow text-subtle-foreground">Enterprise simulator</p>
@@ -143,17 +151,8 @@ export default function OverviewPage() {
             {domainMeta?.description ?? 'Supply chain and telecom replicas for connectors, journeys and solutions—without touching production.'}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {ecosystem === 'telecom' && (
-            <Button variant="outline" size="sm" onClick={seedTelco} disabled={seeding}>
-              <Icon name={seeding ? 'spinner' : 'sparkles'} className={cn(seeding && 'animate-spin')} /> Seed telecom
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={reload} disabled={loading}>
-            <Icon name="refresh" className={cn(loading && 'animate-spin')} /> Refresh
-          </Button>
-        </div>
       </header>
+      )}
 
       <div
         className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface-2 p-1"
@@ -181,7 +180,7 @@ export default function OverviewPage() {
 
       {error && <InlineError onRetry={reload}>Could not load the systems. {error}</InlineError>}
 
-      {data && (
+      {!catalogOnly && data && (
         <MetricStrip
           columns={6}
           items={[
@@ -195,7 +194,7 @@ export default function OverviewPage() {
         />
       )}
 
-      {data && totals.rows > 0 && (
+      {!catalogOnly && data && totals.rows > 0 && (
         <VolumeBar
           items={scoped.filter(k => k.s).map(k => ({ sim: k.sim, rows: k.s!.total_rows || 0 }))}
           onOpen={open}
@@ -275,5 +274,36 @@ export default function OverviewPage() {
         </TableShell>
       </section>
     </div>
+  );
+
+  if (catalogOnly) {
+    return <div className="space-y-5 px-4 pb-6 pt-2 sm:px-6 lg:px-8">{body}</div>;
+  }
+
+  return (
+    <Tabs value={homeTab} onValueChange={setHomeTab} className="flex min-h-0 flex-col">
+      <PageTabsBar
+        title="Home"
+        description="Practice supply-chain and telecom data for connectors, journeys, and solutions."
+        sections={HOME_SECTIONS}
+        value={homeTab}
+        onChange={setHomeTab}
+        actions={
+          <>
+            {ecosystem === 'telecom' && (
+              <Button variant="outline" size="sm" onClick={seedTelco} disabled={seeding}>
+                <Icon name={seeding ? 'spinner' : 'sparkles'} className={cn(seeding && 'animate-spin')} /> Seed telecom
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={reload} disabled={loading}>
+              <Icon name="refresh" className={cn(loading && 'animate-spin')} /> Refresh
+            </Button>
+          </>
+        }
+      />
+      <TabsContent value="dashboard" className="mt-0">
+        {body}
+      </TabsContent>
+    </Tabs>
   );
 }

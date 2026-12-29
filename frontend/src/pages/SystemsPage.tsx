@@ -17,6 +17,20 @@ import { DEFAULT_SIM, DOMAINS, SIMULATORS, simById, type SimAction, type Simulat
 import { useLoad } from '@/hooks/useLoad';
 import { compact, errorText } from '@/core/format';
 import { listSimulators, systemApi } from '@/services/api';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTabs';
+import OverviewPage from '@/pages/OverviewPage';
+
+const SYSTEMS_SECTIONS: TabSection[] = [
+  {
+    label: 'Systems',
+    icon: 'server',
+    items: [
+      { value: 'workspace', label: 'Workspace' },
+      { value: 'catalog', label: 'All systems' },
+    ],
+  },
+];
 
 const LAST_KEY = 'nexus-simulator:last-system';
 
@@ -125,6 +139,7 @@ function SystemPanel({ sim }: { sim: SimulatorDef }) {
 export default function SystemsPage() {
   const { id } = useParams();
   const nav = useNavigate();
+  const [pageTab, setPageTab] = useUrlTab('workspace');
   const sim = simById(id);
   const catalog = useLoad(listSimulators);
   const rowsOf = React.useMemo(() => new Map((catalog.data || []).map(s => [String(s.service), s.total_rows])), [catalog.data]);
@@ -137,10 +152,9 @@ export default function SystemsPage() {
     return <Navigate to={`/simulators/${simById(last)?.id || DEFAULT_SIM}`} replace />;
   }
 
-  return (
+  const workspace = (
     <div className="flex min-h-full flex-col lg:flex-row">
-      {/* System switcher: a rail on desktop, a scrolling strip on phones */}
-      <nav aria-label="Systems" className="shrink-0 border-b border-border bg-background lg:sticky lg:top-0 lg:h-[calc(100dvh-var(--topbar-h))] lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      <nav aria-label="Systems" className="shrink-0 border-b border-border bg-background lg:sticky lg:top-0 lg:h-[calc(100dvh-var(--topbar-h)-var(--page-tabs-h,0px))] lg:w-60 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="scrollbar-hide flex gap-1 overflow-x-auto px-3 py-2 lg:block lg:space-y-5 lg:overflow-visible lg:px-3 lg:py-5">
           {DOMAINS.map(domain => (
             <div key={domain.id} className="flex shrink-0 items-center gap-1 lg:block">
@@ -192,5 +206,23 @@ export default function SystemsPage() {
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <Tabs value={pageTab} onValueChange={setPageTab} className="flex min-h-full flex-col">
+      <PageTabsBar
+        title="Systems"
+        description="Open a simulated enterprise system, load or seed data, and exercise APIs and tables."
+        sections={SYSTEMS_SECTIONS}
+        value={pageTab}
+        onChange={setPageTab}
+      />
+      <TabsContent value="catalog" className="mt-0 flex-1">
+        <OverviewPage catalogOnly />
+      </TabsContent>
+      <TabsContent value="workspace" className="mt-0 flex min-h-0 flex-1 flex-col">
+        {workspace}
+      </TabsContent>
+    </Tabs>
   );
 }

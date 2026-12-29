@@ -9,11 +9,18 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlencode
 
-WEBEX_SIM_API_BASE = os.getenv(
-    "WXCC_SIMULATOR_PUBLIC_URL",
-    os.getenv("WXCC_SIMULATOR_BASE_URL", "http://localhost:8000/api/v1/simulator"),
-).rstrip("/")
+from ..wxcc.public_urls import resolve_simulator_public_urls
+
 DEFAULT_ORG = os.getenv("WXCC_SIM_ORG_ID", "sim-org-001")
+SIM_AUTH_CODE = "sim-auth-code"
+
+
+def _wxcc_api_base() -> str:
+    return resolve_simulator_public_urls()["api_base_url"]
+
+
+def _webex_public_base() -> str:
+    return resolve_simulator_public_urls()["webex_connector_url"]
 
 
 class WebexConnectorMockService:
@@ -26,7 +33,7 @@ class WebexConnectorMockService:
             "client_id": "simulator-client",
             "org_id": getattr(wxcc, "org_id", None) or DEFAULT_ORG,
             "redirect_uri": "http://localhost/callback",
-            "base_url": WEBEX_SIM_API_BASE,
+            "base_url": _wxcc_api_base(),
             "configured": False,
         }
         self._tokens: dict[str, Any] = {
@@ -57,7 +64,7 @@ class WebexConnectorMockService:
             "state": state,
             "scope": scopes or "spark:all",
         }
-        auth_url = f"https://simulator.local/webex/oauth/authorize?{urlencode(params)}"
+        auth_url = f"{_webex_public_base()}/oauth/authorize?{urlencode(params)}"
         return {"auth_url": auth_url, "state": state, "code_verifier": verifier}
 
     def complete_oauth_flow(
@@ -101,6 +108,8 @@ class WebexConnectorMockService:
         client_secret: str,
         redirect_uri: str,
     ) -> dict[str, Any]:
+        if not (code or "").strip():
+            raise ValueError("Authorization code is required")
         now = int(time.time())
         self._connected = True
         self._config.update(
@@ -149,13 +158,15 @@ class WebexConnectorMockService:
         }
 
     def get_webex_config(self) -> dict[str, Any]:
+        client_id = self._config.get("client_id", "")
         return {
-            "client_id": self._config.get("client_id", ""),
+            "client_id": client_id,
             "org_id": self._config.get("org_id", DEFAULT_ORG),
             "redirect_uri": self._config.get("redirect_uri", ""),
-            "base_url": self._config.get("base_url", WEBEX_SIM_API_BASE),
+            "base_url": self._config.get("base_url", _wxcc_api_base()),
             "configured": self._config.get("configured", False),
             "has_tokens": bool(self._tokens.get("access_token")),
+            "has_credentials": bool(client_id),
             "simulator_mode": True,
         }
 
@@ -185,30 +196,49 @@ class WebexConnectorMockService:
         return {"success": True, "message": "Webex configuration cleared (simulated)"}
 
     async def test_connection(self) -> dict[str, Any]:
-        status = await self._wxcc.get_status()
-        enabled = bool(getattr(status, "enabled", True))
-        self._connected = self._config.get("configured", False) or enabled
+        try:
+            await self._wxcc.get_status()
+        except Exception:
+            pass
+        has_tokens = bool(self._tokens.get("access_token"))
+        configured = self._config.get("configured", False)
+        self._connected = configured or has_tokens or self._connected
         return {
             "connected": self._connected,
             "org_accessible": True,
             "message": "Simulated Webex connector",
-            "base_url": self._config.get("base_url", WEBEX_SIM_API_BASE),
+            "base_url": self._config.get("base_url", _wxcc_api_base()),
             "org_id": self._config.get("org_id", DEFAULT_ORG),
             "error": None,
             "status_code": 200,
         }
 
     async def test_tasks_query(self) -> dict[str, Any]:
-        tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"))
-        count = len(tasks.data) if tasks else 0
-        return {
-            "tasks_readable": count >= 0,
-            "task_count": count,
-            "message": f"{count} tasks visible via simulator",
-        }
+        readable = self._connected or self._config.get("configured", False)
+        try:
+            tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"))
+            count = len(tasks.data) if tasks else 0
+            return {
+                "tasks_readable": readable,
+                "task_count": count,
+                "message": f"{count} tasks visible via simulator",
+            }
+        except Exception as exc:
+            return {
+                "tasks_readable": readable,
+                "task_count": 0,
+                "message": f"Tasks API unavailable: {exc}",
+            }
 
     async def test_capture_api(self) -> dict[str, Any]:
-        tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"), page_size=1)
+        try:
+            tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"), page_size=1)
+        except Exception as exc:
+            return {
+                "capture_api_accessible": False,
+                "capture_count": 0,
+                "message": str(exc),
+            }
         if not tasks.data:
             return {
                 "capture_api_accessible": True,
@@ -225,7 +255,10 @@ class WebexConnectorMockService:
         }
 
     async def test_recording_download(self) -> dict[str, Any]:
-        tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"), page_size=1)
+        try:
+            tasks = await self._wxcc.get_tasks(org_id=self._config.get("org_id"), page_size=1)
+        except Exception as exc:
+            return {"recordings_downloadable": False, "message": str(exc)}
         if not tasks.data:
             return {
                 "recordings_downloadable": False,
@@ -239,7 +272,10 @@ class WebexConnectorMockService:
                 "message": "No recordings on sample task",
             }
         rec_id = caps.data[0].recording[0].id
-        content, _ = await self._wxcc.get_recording_stream(rec_id)
+        try:
+            content, _ = await self._wxcc.get_recording_stream(rec_id)
+        except Exception as exc:
+            return {"recordings_downloadable": False, "message": str(exc)}
         ok = content is not None and len(content) > 0
         return {
             "recordings_downloadable": ok,
@@ -247,14 +283,36 @@ class WebexConnectorMockService:
         }
 
     async def test_historical_data(self) -> dict[str, Any]:
-        status = await self._wxcc.get_status()
-        count = int(getattr(status, "task_count", 0) or 0)
+        try:
+            status = await self._wxcc.get_status()
+            count = int(getattr(status, "task_count", 0) or 0)
+        except Exception as exc:
+            return {
+                "historical_data_accessible": self._connected,
+                "historical_call_count": 0,
+                "period_days": 365,
+                "message": str(exc),
+            }
         return {
             "historical_data_accessible": True,
             "historical_call_count": count,
             "period_days": 365,
             "message": f"{count} historical tasks in simulator",
         }
+
+    @staticmethod
+    def _date_bound_ms(value: str | None, *, end_of_day: bool) -> int | None:
+        if not value or not value.strip():
+            return None
+        try:
+            day = datetime.strptime(value.strip()[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            if end_of_day:
+                ts = day.replace(hour=23, minute=59, second=59).timestamp()
+            else:
+                ts = day.timestamp()
+            return int(ts * 1000)
+        except ValueError:
+            return None
 
     @staticmethod
     def _format_call_datetime(created_time: int | None) -> str:
@@ -278,7 +336,9 @@ class WebexConnectorMockService:
         team_name: str | None = None,
         agent_name: str | None = None,
     ) -> dict[str, Any]:
-        _ = (from_date, to_date, site_name, team_name)
+        _ = (site_name, team_name)
+        from_ms = self._date_bound_ms(from_date, end_of_day=False)
+        to_ms = self._date_bound_ms(to_date, end_of_day=True)
         tasks_resp = await self._wxcc.get_tasks(
             org_id=self._config.get("org_id"), page_size=500
         )
@@ -294,6 +354,10 @@ class WebexConnectorMockService:
             if agent_name and agent != agent_name:
                 continue
             created = task.createdTime or 0
+            if from_ms is not None and created < from_ms:
+                continue
+            if to_ms is not None and created > to_ms:
+                continue
             ended = task.lastUpdatedTime or created
             duration_s = max(0, (ended - created) // 1000) if ended and created else 0
             h, rem = divmod(duration_s, 3600)
@@ -314,8 +378,8 @@ class WebexConnectorMockService:
                     "status": str(attrs.status or ""),
                     "created_time": created,
                     "ended_time": ended,
-                    "recording_available": True,
-                    "recording_count": 1,
+                    "recording_available": False,
+                    "recording_count": 0,
                 }
             )
         if search:
@@ -332,6 +396,16 @@ class WebexConnectorMockService:
         total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
         start = (page - 1) * page_size
         page_items = calls[start : start + page_size]
+        page_ids = [c["session_id"] for c in page_items]
+        rec_counts: dict[str, int] = {}
+        if page_ids:
+            caps = await self._wxcc.get_captures(page_ids)
+            for tr in caps.data or []:
+                rec_counts[tr.taskId] = len(tr.recording or [])
+            for row in page_items:
+                rc = rec_counts.get(row["session_id"], 0)
+                row["recording_count"] = rc
+                row["recording_available"] = rc > 0
         return {
             "success": True,
             "data": page_items,
@@ -355,13 +429,14 @@ class WebexConnectorMockService:
                 "file_name": None,
             }
         rec = caps.data[0].recording[0]
-        url = f"{WEBEX_SIM_API_BASE}/recordings/{rec.id}"
+        wxcc_url = f"{_wxcc_api_base()}/recordings/{rec.id}"
+        stream_url = f"{_webex_public_base()}/recordings/{rec.id}/stream"
         fname = rec.attributes.fileName if rec.attributes else f"{rec.id}.wav"
         return {
             "success": True,
             "message": "Recording URL (simulator stream)",
-            "recording_url": url,
-            "recording_urls": [url],
+            "recording_url": wxcc_url,
+            "recording_urls": [wxcc_url, stream_url],
             "file_name": fname,
         }
 

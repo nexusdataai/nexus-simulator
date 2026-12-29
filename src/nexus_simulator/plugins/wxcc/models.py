@@ -213,6 +213,9 @@ class SimulatorStatus(BaseModel):
     task_count: int
     recording_count: int
     last_updated: datetime | None = None
+    api_base_url: str = ""
+    webex_connector_url: str = ""
+    public_origin: str = ""
 
 
 # ==========================================

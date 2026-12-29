@@ -18,9 +18,27 @@ Environment:
 | Variable | Purpose |
 |----------|---------|
 | `WXCC_SIMULATOR_BASE_URL` | Call scripts / `wxcc_api.py` base (include path: `…/api/v1/simulator`) |
+| `WXCC_SIMULATOR_PUBLIC_URL` | Browser/cluster-reachable WXCC base (recording links, `GET /status` `api_base_url`) |
+| `NEXUS_SIMULATOR_PUBLIC_ORIGIN` | Optional `https://host` for Webex mock + OAuth (default: derived from public/base URL) |
 | `WXCC_SIM_TOKEN` | Bearer token for WXCC-compatible routes (default `test-token-12345`) |
 | `WXCC_SIMULATOR_ENABLED` | Feature gate on HTTP router (`true` default) |
 | `WEBEX_CONNECTOR_MOCK_AUTH` | If `false`, mock connector requires `X-Nexus-Api-Key` (default: auth bypass) |
+
+### Revup local K3s (tunnel hostnames)
+
+Telco Revup backend (`telco-revup-local-backend`):
+
+```bash
+WXCC_SIMULATOR_ENABLED=true
+WXCC_SIMULATOR_BASE_URL=https://simulator.yourbrain.tech/api/v1/simulator
+WXCC_SIMULATOR_PUBLIC_URL=https://simulator.yourbrain.tech/api/v1/simulator
+WEBEX_CONNECTOR_MOCK_URL=https://simulator.yourbrain.tech/api/v1/webex
+NEXUS_SIMULATOR_UI_URL=https://simulator.yourbrain.tech
+WXCC_SIM_TOKEN=test-token-12345
+WXCC_SIM_ORG_ID=sim-org-001
+```
+
+Nexus Simulator: set `WXCC_SIMULATOR_PUBLIC_URL` and CORS to include `https://revup.yourbrain.tech`.
 
 ---
 

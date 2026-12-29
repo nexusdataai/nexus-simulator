@@ -6,10 +6,14 @@ import os
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from urllib.parse import urlencode, urlparse, urlunparse, parse_qsl
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ...plugins.webex_connector import WebexConnectorMockService
+from ...plugins.webex_connector.service import SIM_AUTH_CODE, _wxcc_api_base
 
 router = APIRouter()
 
@@ -158,6 +162,26 @@ def _build_diagnostics_response(
     }
 
 
+@router.get("/oauth/authorize")
+async def oauth_authorize(
+    client_id: str = Query(...),
+    redirect_uri: str = Query(...),
+    state: str = Query(...),
+    scope: str | None = Query(None),
+    response_type: str = Query("code"),
+) -> RedirectResponse:
+    """Simulated Cisco authorize — redirects with ``sim-auth-code``."""
+    _ = (client_id, scope, response_type)
+    parsed = urlparse(redirect_uri)
+    existing = dict(parse_qsl(parsed.query))
+    existing.update({"code": SIM_AUTH_CODE, "state": state})
+    new_query = urlencode(existing)
+    target = urlunparse(
+        (parsed.scheme, parsed.netloc, parsed.path, parsed.params, new_query, parsed.fragment)
+    )
+    return RedirectResponse(url=target, status_code=302)
+
+
 @router.post("/oauth/init", dependencies=[Depends(require_mock_auth)])
 async def init_oauth_flow(request: Request, body: OAuthInitRequest) -> dict[str, Any]:
     service = _get_mock(request)
@@ -198,18 +222,26 @@ async def oauth_callback(request: Request, body: OAuthCallbackRequest) -> dict[s
 @router.post("/oauth/exchange-code", dependencies=[Depends(require_mock_auth)])
 async def exchange_authorization_code(request: Request, body: ExchangeCodeRequest) -> dict[str, Any]:
     service = _get_mock(request)
-    token_result = service.exchange_authorization_code(
-        code=body.authorization_code,
-        client_id=body.client_id,
-        client_secret=body.client_secret,
-        redirect_uri=body.redirect_uri,
-    )
+    try:
+        token_result = service.exchange_authorization_code(
+            code=body.authorization_code,
+            client_id=body.client_id,
+            client_secret=body.client_secret,
+            redirect_uri=body.redirect_uri,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "Token exchange failed", "message": str(e)},
+        ) from e
+    sim_base = _wxcc_api_base()
+    effective_base = body.base_url if body.base_url and "/api/v1/simulator" in body.base_url else sim_base
     service.save_webex_config(
         client_id=body.client_id,
         client_secret=body.client_secret,
         org_id=body.org_id,
         redirect_uri=body.redirect_uri,
-        base_url=body.base_url,
+        base_url=effective_base,
     )
     return {
         "success": True,
@@ -360,3 +392,14 @@ async def get_call_recording(request: Request, session_id: str) -> dict[str, Any
         "message": result.get("message", ""),
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }
+
+
+@router.get("/recordings/{recording_id}/stream")
+async def stream_recording(request: Request, recording_id: str) -> StreamingResponse:
+    """Proxy recording bytes from the WXCC plugin (browser-friendly path)."""
+    wxcc = _get_wxcc(request)
+    content, content_type = await wxcc.get_recording_stream(recording_id)
+    if content is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+    media = content_type or "audio/wav"
+    return StreamingResponse(iter([content]), media_type=media)

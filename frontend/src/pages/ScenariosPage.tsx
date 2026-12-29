@@ -14,6 +14,12 @@ import {
   listScenarios, previewScenario, revertScenarioRun, runScenario,
   type Scenario, type ScenarioRun, type ScenarioStep, type ScenarioStepResult, type ScenarioWrite,
 } from '@/services/api';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTabs';
+
+const SCENARIO_SECTIONS: TabSection[] = [
+  { label: 'Scenarios', icon: 'route', items: [{ value: 'library', label: 'Library' }] },
+];
 
 /** "telco-customer-intelligence" → "Telco customer intelligence". */
 function pretty(title: string) {
@@ -218,6 +224,7 @@ function ScenarioActions({ run, busy, onRun, onRevert }: Pick<DetailProps, 'run'
 /* ------------------------------------------------------------------ page */
 
 export default function ScenariosPage() {
+  const [pageTab, setPageTab] = useUrlTab('library');
   const { data, error, loading, reload } = useLoad(listScenarios);
   const [params, setParams] = useSearchParams();
   const [solution, setSolution] = React.useState('');
@@ -304,17 +311,11 @@ export default function ScenariosPage() {
   const steps = selected ? (preview.length ? preview : selected.steps) : [];
   const detailProps: DetailProps | null = selected ? { scenario: selected, steps, run: activeRun, busy, error: runError, onRun: doRun, onRevert: doRevert } : null;
 
-  return (
+  const library = (
     <div className="page">
-      <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-lg font-medium tracking-tight text-foreground">Scenarios</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A scenario adds a small, marked set of rows on top of the loaded data to recreate a business situation, such as overdue invoices or a churn risk. Run it, test your solution, then revert.
-          </p>
-        </div>
+      <div className="mb-5 flex justify-end">
         <SearchInput value={q} onChange={setQ} placeholder="Search scenarios" className="sm:w-64" />
-      </header>
+      </div>
 
       {error && <InlineError onRetry={reload}>Could not load the scenarios. {error}</InlineError>}
 
@@ -426,5 +427,20 @@ export default function ScenariosPage() {
         </DetailSheet>
       )}
     </div>
+  );
+
+  return (
+    <Tabs value={pageTab} onValueChange={setPageTab} className="flex min-h-0 flex-col">
+      <PageTabsBar
+        title="Scenarios"
+        description="Add marked rows on top of loaded data to recreate a business situation. Run, test, then revert."
+        sections={SCENARIO_SECTIONS}
+        value={pageTab}
+        onChange={setPageTab}
+      />
+      <TabsContent value="library" className="mt-0">
+        {library}
+      </TabsContent>
+    </Tabs>
   );
 }

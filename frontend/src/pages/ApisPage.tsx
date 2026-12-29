@@ -160,7 +160,7 @@ function TestBench({ api, onClose, onChanged }: { api: VendorApi; onClose: () =>
 
 /* ------------------------------------------------------------------ page */
 
-export default function ApisPage() {
+export default function ApisPage({ embedded }: { embedded?: boolean } = {}) {
   const [system, setSystem] = React.useState('sfdc');
   const { data, error, loading, reload } = useLoad(() => listVendorApis(system), [system]);
   const [q, setQ] = React.useState('');
@@ -226,11 +226,13 @@ export default function ApisPage() {
   };
 
   return (
-    <div className="page space-y-5">
-      <PageHeader
-        title="Vendor APIs"
-        description="The simulator answers in each vendor's own API style, so connectors can be tested exactly as they would call the real system. Write calls change the simulator data."
-      />
+    <div className={embedded ? 'space-y-5 px-4 pb-6 pt-4 sm:px-6 lg:px-8' : 'page space-y-5'}>
+      {!embedded && (
+        <PageHeader
+          title="Vendor APIs"
+          description="The simulator answers in each vendor's own API style, so connectors can be tested exactly as they would call the real system. Write calls change the simulator data."
+        />
+      )}
 
       {/* System switch */}
       <div role="tablist" aria-label="Vendor" className="flex gap-6 border-b border-border">

@@ -7,10 +7,9 @@ import Layout from '@/components/Layout';
 import OverviewPage from '@/pages/OverviewPage';
 import SystemsPage from '@/pages/SystemsPage';
 import ScenariosPage from '@/pages/ScenariosPage';
-import TablesPage from '@/pages/TablesPage';
-import BillingPage from '@/pages/BillingPage';
-import ApisPage from '@/pages/ApisPage';
+import DataPage from '@/pages/DataPage';
 import SettingsPage from '@/pages/SettingsPage';
+import HelpPage from '@/pages/HelpPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 
 function Toasts() {
@@ -31,10 +30,12 @@ export default function App() {
               <Route path="/simulators/:id" element={<SystemsPage />} />
               <Route path="/operations/simulators" element={<Navigate to="/simulators" replace />} />
               <Route path="/scenarios" element={<ScenariosPage />} />
-              <Route path="/tables" element={<TablesPage />} />
-              <Route path="/billing" element={<BillingPage />} />
-              <Route path="/apis" element={<ApisPage />} />
+              <Route path="/data" element={<DataPage />} />
+              <Route path="/billing" element={<Navigate to="/data?tab=billing" replace />} />
+              <Route path="/tables" element={<Navigate to="/data?tab=tables" replace />} />
+              <Route path="/apis" element={<Navigate to="/data?tab=apis" replace />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/help" element={<HelpPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Layout>

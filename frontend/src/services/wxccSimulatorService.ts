@@ -85,6 +85,9 @@ export interface SimulatorStatus {
   task_count: number;
   recording_count: number;
   last_updated?: string;
+  api_base_url?: string;
+  webex_connector_url?: string;
+  public_origin?: string;
 }
 
 export interface HealthResponse {
@@ -801,6 +804,85 @@ class WXCCSimulatorService {
       }
     } catch (e) {
       steps.push({ id: 'tasks', label: 'GET /tasks', ok: false, detail: String(e) });
+    }
+
+    const statusForUrls = await this.getStatus().catch(() => null);
+    const webexBase =
+      statusForUrls?.webex_connector_url ||
+      (() => {
+        const origin = statusForUrls?.public_origin;
+        if (origin) return `${origin}/api/v1/webex`;
+        return '';
+      })();
+
+    if (webexBase) {
+      try {
+        const ex = await fetch(`${webexBase}/oauth/exchange-code`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            authorization_code: 'sim-auth-code',
+            client_id: 'sim-ui',
+            client_secret: 'sim-ui',
+            org_id: (await this.loadConfig()).orgId,
+            redirect_uri: 'https://localhost/callback',
+          }),
+        });
+        steps.push({
+          id: 'webex-exchange',
+          label: 'POST /webex/oauth/exchange-code',
+          ok: ex.ok,
+          detail: ex.ok ? 'connected' : `HTTP ${ex.status}`,
+        });
+      } catch (e) {
+        steps.push({
+          id: 'webex-exchange',
+          label: 'POST /webex/oauth/exchange-code',
+          ok: false,
+          detail: String(e),
+        });
+      }
+
+      try {
+        const diag = await fetch(`${webexBase}/diagnostics`, { method: 'POST' });
+        const body = await diag.json();
+        steps.push({
+          id: 'webex-diagnostics',
+          label: 'POST /webex/diagnostics',
+          ok: diag.ok && body.connected === true,
+          detail: `tasks=${body.task_count ?? '?'}`,
+        });
+      } catch (e) {
+        steps.push({
+          id: 'webex-diagnostics',
+          label: 'POST /webex/diagnostics',
+          ok: false,
+          detail: String(e),
+        });
+      }
+
+      try {
+        const search = await fetch(`${webexBase}/calls/search`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ page: 1, page_size: 10 }),
+        });
+        const body = await search.json();
+        const rows = body.data?.length ?? 0;
+        steps.push({
+          id: 'webex-search',
+          label: 'POST /webex/calls/search',
+          ok: search.ok && rows >= seedCount,
+          detail: `${rows} call(s)`,
+        });
+      } catch (e) {
+        steps.push({
+          id: 'webex-search',
+          label: 'POST /webex/calls/search',
+          ok: false,
+          detail: String(e),
+        });
+      }
     }
 
     return steps;

@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '@/core/utils';
 import { Button } from '@/components/ui/button';
 import { CodeBlock, InlineError, KeyValues, StatusPill, TableShell } from '@/components/ds/kit';
-import { PageHeader, SectionHeader } from '@/components/ds/primitives';
+import { SectionHeader } from '@/components/ds/primitives';
 import { Icon } from '@/components/ds/Icon';
 import { SystemLogo } from '@/components/ds/SystemLogo';
 import { simByService } from '@/config/simulators';
@@ -10,10 +10,19 @@ import { useLoad } from '@/hooks/useLoad';
 import { useTheme } from '@/hooks/use-theme';
 import { dateTime } from '@/core/format';
 import { getHealth, getReadiness, listSimulators } from '@/services/api';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PageTabsBar, useUrlTab, type TabSection } from '@/components/ds/PageTabs';
+
+const SETTINGS_SECTIONS: TabSection[] = [
+  { label: 'Service', icon: 'settings', items: [{ value: 'service', label: 'Health' }] },
+  { label: 'Catalog', icon: 'database', items: [{ value: 'catalog', label: 'Storage' }] },
+  { label: 'Appearance', icon: 'sun', items: [{ value: 'appearance', label: 'Theme' }] },
+];
 
 const text = (v: unknown) => (v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 export default function SettingsPage() {
+  const [tab, setTab] = useUrlTab('service');
   const health = useLoad(getHealth);
   const ready = useLoad(getReadiness);
   const catalog = useLoad(listSimulators);
@@ -26,15 +35,19 @@ export default function SettingsPage() {
   const readyEntries = Object.entries(ready.data || {});
 
   return (
-    <div className="page max-w-[1100px] space-y-8">
-      <PageHeader
+    <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-col">
+      <PageTabsBar
         title="Settings"
-        description="The simulator owns its own storage. The Nexus AI platform reads these systems over HTTP only."
+        description="The simulator owns its own storage. Nexus products read these systems over HTTP only."
+        sections={SETTINGS_SECTIONS}
+        value={tab}
+        onChange={setTab}
         actions={<Button variant="outline" size="sm" onClick={refresh} disabled={busy}><Icon name="refresh" className={cn(busy && 'animate-spin')} /> Refresh</Button>}
       />
-
+      <TabsContent value="service" className="mt-0">
+      <div className="page max-w-[1100px] space-y-8">
       <section className="space-y-3">
-        <SectionHeader title="Service" />
+        <SectionHeader title="Service health" />
         <div className="grid gap-x-10 gap-y-2 border-y border-border py-4 md:grid-cols-2">
           <KeyValues
             items={[
@@ -52,7 +65,10 @@ export default function SettingsPage() {
         </div>
         {health.error && <InlineError onRetry={health.reload}>{health.error}</InlineError>}
       </section>
-
+      </div>
+      </TabsContent>
+      <TabsContent value="catalog" className="mt-0">
+      <div className="page max-w-[1100px] space-y-8">
       <section className="space-y-3">
         <SectionHeader title="Storage by system" description="Where each system keeps its data dump and files." />
         {catalog.error && <InlineError onRetry={catalog.reload}>{catalog.error}</InlineError>}
@@ -89,7 +105,10 @@ export default function SettingsPage() {
           </table>
         </TableShell>
       </section>
-
+      </div>
+      </TabsContent>
+      <TabsContent value="appearance" className="mt-0">
+      <div className="page max-w-[1100px] space-y-8">
       <section className="space-y-3">
         <SectionHeader title="Appearance" />
         <div role="radiogroup" aria-label="Theme" className="inline-flex gap-1 rounded-lg bg-surface-2 p-1">
@@ -125,6 +144,8 @@ export default function SettingsPage() {
           </div>
         )}
       </section>
-    </div>
+      </div>
+      </TabsContent>
+    </Tabs>
   );
 }

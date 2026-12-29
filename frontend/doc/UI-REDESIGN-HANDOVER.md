@@ -8,7 +8,11 @@ What changed: everything under `frontend/src`, plus `index.html`, `package.json`
 
 What did not change: the backend, `Dockerfile`, `nginx.conf`, the runtime
 `/config.json`, routes (`/`, `/simulators/:id`, `/scenarios`, `/tables`, `/apis`,
-`/settings`) and every backend endpoint the UI calls.
+`/settings`, `/data?tab=…`, `/help`) and every backend endpoint the UI calls.
+
+Navigation follows the Nexus Ontology pattern: sidebar **menu → submenu (page)**,
+then **PageTabsBar** sections on each page (`?tab=` in the URL). Legacy paths
+`/billing`, `/tables`, and `/apis` redirect to `/data?tab=…`.
 
 ## Where things are
 

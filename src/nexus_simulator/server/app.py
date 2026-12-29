@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 
 from pathlib import Path
@@ -72,6 +73,10 @@ def create_app(simulator: Any | None = None, *, cors_origins: list[str] | None =
 
     app.state.simulator = simulator
     connector_runtime.configure_runtime(simulator)
+
+    if cors_origins is None:
+        raw = os.getenv("NEXUS_SIMULATOR_CORS_ORIGINS", "")
+        cors_origins = [o.strip() for o in raw.split(",") if o.strip()] or None
 
     if cors_origins:
         app.add_middleware(

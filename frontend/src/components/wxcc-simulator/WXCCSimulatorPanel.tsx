@@ -142,6 +142,9 @@ export function WXCCSimulatorPanel() {
         recording_count: status.recording_count,
         bucket: status.bucket
       });
+      if (status.api_base_url) {
+        setServerUrl(status.api_base_url);
+      }
       setState(prev => ({ ...prev, status, isLoadingStatus: false }));
     } catch (error) {
       const err = error as WXCCSimulatorError;
@@ -389,6 +392,16 @@ export function WXCCSimulatorPanel() {
             </div>
           </div>
         </div>
+        {state.status?.api_base_url ? (
+          <div className="space-y-2 text-xs font-mono bg-background/80 rounded-md p-3 border">
+            <p className="text-muted-foreground font-sans text-xs font-medium">Revup / Telco env (copy)</p>
+            <p>WXCC_SIMULATOR_BASE_URL={state.status.api_base_url}</p>
+            <p>WXCC_SIMULATOR_PUBLIC_URL={state.status.api_base_url}</p>
+            {state.status.webex_connector_url ? (
+              <p>WEBEX_CONNECTOR_MOCK_URL={state.status.webex_connector_url}</p>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Connection Error Banner */}
@@ -424,7 +437,7 @@ export function WXCCSimulatorPanel() {
           <div>
             <h3 className="text-sm font-medium">API verification</h3>
             <p className="text-xs text-muted-foreground">
-              Runs health, status, seed, tasks, and captures against the simulator API.
+              Runs health, WXCC seed/tasks/captures, and mock Webex connector checks.
             </p>
           </div>
           <Button

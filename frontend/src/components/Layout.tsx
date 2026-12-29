@@ -30,12 +30,12 @@ const Layout: React.FC<LayoutProps> = ({ children, title }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const crumbs = getBreadcrumbs(loc.pathname);
+  const crumbs = getBreadcrumbs(loc.pathname, loc.search);
   if (title && crumbs.length) crumbs[crumbs.length - 1] = { label: title };
 
   useEffect(() => {
-    document.title = `${title || getPageTitle(loc.pathname)} · Nexus Simulator`;
-  }, [loc.pathname, title]);
+    document.title = `${title || getPageTitle(loc.pathname, loc.search)} · Nexus Simulator`;
+  }, [loc.pathname, loc.search, title]);
 
   return (
     <>

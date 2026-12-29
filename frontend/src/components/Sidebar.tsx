@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/core/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { NAV_GROUPS, SETTINGS_ITEM, isNavItemActive, type NavItem } from '@/config/navigation';
+import { NAV_GROUPS, SETTINGS_ITEM, HELP_ITEM, isNavItemActive, type NavItem } from '@/config/navigation';
 import { Logo } from '@/components/ds/Logo';
 import { Icon, type IconName } from '@/components/ds/Icon';
 
@@ -81,6 +81,7 @@ export function SidebarNav({ mini, onNavigate }: SidebarNavProps) {
 
       <div className={cn('space-y-px border-t border-sidebar-border py-2.5', mini ? 'px-2' : 'px-3')}>
         {renderItem(SETTINGS_ITEM)}
+        {renderItem(HELP_ITEM)}
       </div>
     </div>
   );

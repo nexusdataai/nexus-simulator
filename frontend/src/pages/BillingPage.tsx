@@ -92,7 +92,7 @@ function BillingHelpDialog({ feeds, ontologyNote }: { feeds: BillingInputFeed[];
 }
 
 /** Billing input from BSS, OSS, and NSS (simulator-generated). */
-export default function BillingPage() {
+export default function BillingPage({ embedded }: { embedded?: boolean } = {}) {
   const [data, setData] = React.useState<BillingOverview | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -252,10 +252,10 @@ export default function BillingPage() {
   const hasAnyData = (totals?.tables ?? 0) + (totals?.files ?? 0) + feedArtifactTotal > 0;
 
   return (
-    <div className="page space-y-4">
+    <div className={embedded ? 'space-y-4 px-4 pb-6 pt-4 sm:px-6 lg:px-8' : 'page space-y-4'}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-medium tracking-tight text-foreground">Billing</h1>
+          {!embedded && <h1 className="text-lg font-medium tracking-tight text-foreground">Billing</h1>}
           <BillingHelpDialog feeds={data?.input_feeds || []} ontologyNote={data?.ontology_etl_note} />
         </div>
         <div className="flex flex-wrap gap-2">

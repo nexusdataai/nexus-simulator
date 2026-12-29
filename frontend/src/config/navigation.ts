@@ -1,6 +1,7 @@
 /**
- * Single source of truth for navigation.
+ * Single source of truth for product navigation.
  * Used by the sidebar, mobile navigation, breadcrumbs and the command palette.
+ * Structure matches Nexus Ontology: menu group → submenu (page) → in-page tabs (?tab=).
  */
 import type { IconName } from '@/components/ds/Icon';
 import { SIMULATORS } from '@/config/simulators';
@@ -11,7 +12,6 @@ export interface NavItem {
   path: string;
   icon: IconName;
   hint?: string;
-  /** Extra path prefixes that should highlight this item. */
   match?: string[];
 }
 
@@ -24,52 +24,153 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Simulator',
     items: [
-      { id: 'overview', name: 'Overview', path: '/', icon: 'home', hint: 'All simulated systems at a glance' },
-      { id: 'systems', name: 'Systems', path: '/simulators', icon: 'server', hint: 'Load, seed and browse one system', match: ['/simulators/'] },
-      { id: 'scenarios', name: 'Scenarios', path: '/scenarios', icon: 'route', hint: 'Overlay business situations on the data' },
+      { id: 'home', name: 'Home', path: '/', icon: 'home', hint: 'Practice ecosystem overview' },
+      {
+        id: 'systems',
+        name: 'Systems',
+        path: '/simulators',
+        icon: 'server',
+        hint: 'Load, seed and browse each simulated system',
+        match: ['/simulators/'],
+      },
+      {
+        id: 'scenarios',
+        name: 'Scenarios',
+        path: '/scenarios',
+        icon: 'route',
+        hint: 'Overlay business situations on the data',
+      },
     ],
   },
   {
     label: 'Data',
     items: [
-      { id: 'billing', name: 'Billing', path: '/billing', icon: 'receipt', hint: 'Billing feeds and data across BSS, OSS, NSS' },
-      { id: 'tables', name: 'Tables', path: '/tables', icon: 'table', hint: 'Every table across all systems' },
-      { id: 'apis', name: 'Vendor APIs', path: '/apis', icon: 'plug', hint: 'Salesforce, Oracle and SAP style endpoints' },
+      {
+        id: 'data',
+        name: 'Data Plane',
+        path: '/data',
+        icon: 'database',
+        hint: 'Billing feeds, tables and vendor APIs',
+        match: ['/billing', '/tables', '/apis'],
+      },
     ],
   },
 ];
 
 export const SETTINGS_ITEM: NavItem = {
-  id: 'settings', name: 'Settings', path: '/settings', icon: 'settings', hint: 'Service health and catalog',
+  id: 'settings',
+  name: 'Settings',
+  path: '/settings',
+  icon: 'settings',
+  hint: 'Service health and catalog',
 };
 
-export const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap(g => g.items), SETTINGS_ITEM];
+export const HELP_ITEM: NavItem = {
+  id: 'help',
+  name: 'Help',
+  path: '/help',
+  icon: 'help',
+  hint: 'How the simulator fits in Nexus',
+};
 
-/** Destinations shown in the phone bottom bar. */
-export const MOBILE_TAB_IDS = ['overview', 'systems', 'scenarios', 'tables'];
+export const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap(g => g.items), SETTINGS_ITEM, HELP_ITEM];
+
+/** Phone bottom bar — one entry per major area. */
+export const MOBILE_TAB_IDS = ['home', 'systems', 'data', 'scenarios'];
 
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
   if (item.path === '/') return pathname === '/';
   if (pathname === item.path || pathname.startsWith(item.path + '/')) return true;
-  return (item.match || []).some(m => pathname.startsWith(m));
+  return (item.match || []).some(m => pathname === m || pathname.startsWith(m));
 }
 
-export interface Crumb { label: string; path?: string }
+/** Human labels for ?tab= on tabbed pages. */
+export const PAGE_TAB_LABELS: Record<string, Record<string, string>> = {
+  '/': { dashboard: 'Dashboard' },
+  '/data': {
+    billing: 'Billing',
+    tables: 'Tables',
+    apis: 'Vendor APIs',
+  },
+  '/simulators': {
+    workspace: 'Workspace',
+    catalog: 'All systems',
+  },
+  '/scenarios': { library: 'Library' },
+  '/settings': {
+    service: 'Service',
+    catalog: 'Storage',
+    appearance: 'Appearance',
+  },
+};
 
-export function getBreadcrumbs(pathname: string): Crumb[] {
-  const root: Crumb = { label: 'Simulator', path: '/' };
-  const item = ALL_NAV_ITEMS.find(i => isNavItemActive(i, pathname));
-  if (!item) return [root, { label: 'Not found' }];
-  const crumbs: Crumb[] = [root, { label: item.name, path: item.path }];
-  const m = pathname.match(/^\/simulators\/([^/]+)/);
-  if (m) {
-    const sim = SIMULATORS.find(s => s.id === m[1]);
-    if (sim) crumbs.push({ label: sim.name });
+const LEGACY_DATA_PATHS: Record<string, string> = {
+  '/billing': 'billing',
+  '/tables': 'tables',
+  '/apis': 'apis',
+};
+
+export interface Crumb {
+  label: string;
+  path?: string;
+}
+
+function tabLabel(pathname: string, tab: string | null): string | null {
+  if (!tab) return null;
+  const base = pathname.replace(/\/[^/]+$/, '').replace(/\/$/, '') || pathname;
+  const key = pathname.startsWith('/simulators') ? '/simulators' : pathname.split('?')[0];
+  const map = PAGE_TAB_LABELS[key] || PAGE_TAB_LABELS[pathname];
+  return map?.[tab] || tab;
+}
+
+/** Breadcrumb trail: Group / Page / Tab / Sub-page. */
+export function getBreadcrumbs(pathname: string, search = ''): Crumb[] {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const tab = params.get('tab');
+
+  if (pathname === '/') {
+    return [{ label: 'Simulator' }, { label: 'Home' }];
   }
-  return crumbs;
+
+  if (isNavItemActive(SETTINGS_ITEM, pathname)) {
+    const crumbs: Crumb[] = [{ label: 'Simulator' }, { label: 'Settings', path: '/settings' }];
+    if (tab && tab !== 'service') crumbs.push({ label: tabLabel('/settings', tab) || tab });
+    return crumbs;
+  }
+
+  if (isNavItemActive(HELP_ITEM, pathname)) {
+    return [{ label: 'Simulator' }, { label: 'Help' }];
+  }
+
+  const legacyTab = LEGACY_DATA_PATHS[pathname];
+  if (legacyTab) {
+    return [
+      { label: 'Data' },
+      { label: 'Data Plane', path: '/data' },
+      { label: PAGE_TAB_LABELS['/data']?.[legacyTab] || legacyTab },
+    ];
+  }
+
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      if (item.path === '/' || !isNavItemActive(item, pathname)) continue;
+      const crumbs: Crumb[] = [{ label: group.label }, { label: item.name, path: item.path }];
+      const tabKey = item.path === '/simulators' || pathname.startsWith('/simulators') ? '/simulators' : item.path;
+      const tl = tabLabel(tabKey, tab);
+      if (tl) crumbs.push({ label: tl });
+      const m = pathname.match(/^\/simulators\/([^/]+)/);
+      if (m) {
+        const sim = SIMULATORS.find(s => s.id === m[1]);
+        if (sim) crumbs.push({ label: sim.name });
+      }
+      return crumbs;
+    }
+  }
+
+  return [{ label: 'Simulator' }, { label: 'Not found' }];
 }
 
-export function getPageTitle(pathname: string): string {
-  const crumbs = getBreadcrumbs(pathname);
+export function getPageTitle(pathname: string, search = ''): string {
+  const crumbs = getBreadcrumbs(pathname, search);
   return crumbs[crumbs.length - 1].label;
 }
