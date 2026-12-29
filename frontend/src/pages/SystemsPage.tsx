@@ -139,11 +139,8 @@ function SimulatorWorkspace({ sim, onBack }: { sim: SimulatorDef; onBack: () => 
       </Button>
 
       {sim.wxcc ? (
-        <div key={sim.id} className="space-y-4">
+        <div key={sim.id} className="min-w-0 space-y-4">
           <SystemHeader sim={sim} status={null} loading={false} actions={null} />
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Practice Webex Contact Center tasks and recordings. Telco RevUp journeys read this API when WXCC simulator mode is enabled.
-          </p>
           <WXCCSimulatorPanel />
         </div>
       ) : sim.backbone ? (

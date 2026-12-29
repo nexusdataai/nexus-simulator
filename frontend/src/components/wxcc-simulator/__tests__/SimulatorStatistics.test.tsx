@@ -159,7 +159,7 @@ describe('SimulatorStatistics', () => {
 
       render(<SimulatorStatistics tasks={tasks} />);
 
-      expect(screen.getByText('Total Tasks')).toBeInTheDocument();
+      expect(screen.getByText('Total')).toBeInTheDocument();
       expect(screen.getByText('Completed')).toBeInTheDocument();
       expect(screen.getByText('Abandoned')).toBeInTheDocument();
       expect(screen.getByText('Transferred')).toBeInTheDocument();

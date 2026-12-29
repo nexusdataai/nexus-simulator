@@ -82,15 +82,15 @@ interface StatCardProps {
 
 function StatCard({ icon: Icon, label, value, color = 'bg-muted/50', iconColor = 'text-muted-foreground' }: StatCardProps) {
   return (
-    <Card className={`${color} border-0`}>
-      <CardContent className="p-4">
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg bg-background/50`}>
-            <Icon className={`h-5 w-5 ${iconColor}`} />
+    <Card className={`${color} min-w-0 border-0`}>
+      <CardContent className="p-3">
+        <div className="flex items-center gap-2.5">
+          <div className="rounded-lg bg-background/50 p-1.5">
+            <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} />
           </div>
-          <div>
-            <p className="text-2xl font-bold">{value}</p>
-            <p className="text-xs text-muted-foreground">{label}</p>
+          <div className="min-w-0">
+            <p className="text-xl font-semibold leading-none">{value}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{label}</p>
           </div>
         </div>
       </CardContent>
@@ -106,18 +106,16 @@ export function SimulatorStatistics({ tasks }: SimulatorStatisticsProps) {
   const stats = useMemo(() => calculateStatistics(tasks), [tasks]);
 
   return (
-    <div className="space-y-4">
-      {/* Total Tasks */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+    <div className="min-w-0 space-y-2">
+      <h3 className="text-sm font-medium text-foreground">Task summary</h3>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
           icon={Phone}
-          label="Total Tasks"
+          label="Total"
           value={stats.total}
           color="bg-blue-50 dark:bg-blue-950/30"
           iconColor="text-blue-500"
         />
-        
-        {/* By Status */}
         <StatCard
           icon={CheckCircle}
           label="Completed"
@@ -139,32 +137,20 @@ export function SimulatorStatistics({ tasks }: SimulatorStatisticsProps) {
           color="bg-purple-50 dark:bg-purple-950/30"
           iconColor="text-purple-500"
         />
-        
-        {/* By Direction - Combined */}
-        <div className="flex gap-2">
-          <Card className="flex-1 bg-cyan-50 dark:bg-cyan-950/30 border-0">
-            <CardContent className="p-3">
-              <div className="flex items-center gap-2">
-                <PhoneIncoming className="h-4 w-4 text-cyan-500" />
-                <div>
-                  <p className="text-lg font-bold">{stats.byDirection.inbound}</p>
-                  <p className="text-xs text-muted-foreground">Inbound</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="flex-1 bg-orange-50 dark:bg-orange-950/30 border-0">
-            <CardContent className="p-3">
-              <div className="flex items-center gap-2">
-                <PhoneOutgoing className="h-4 w-4 text-orange-500" />
-                <div>
-                  <p className="text-lg font-bold">{stats.byDirection.outbound}</p>
-                  <p className="text-xs text-muted-foreground">Outbound</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <StatCard
+          icon={PhoneIncoming}
+          label="Inbound"
+          value={stats.byDirection.inbound}
+          color="bg-cyan-50 dark:bg-cyan-950/30"
+          iconColor="text-cyan-500"
+        />
+        <StatCard
+          icon={PhoneOutgoing}
+          label="Outbound"
+          value={stats.byDirection.outbound}
+          color="bg-orange-50 dark:bg-orange-950/30"
+          iconColor="text-orange-500"
+        />
       </div>
     </div>
   );

@@ -199,9 +199,9 @@ export function SampleRecordingsManager({
     <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
       <div className="bg-muted/30 rounded-lg border">
         {/* Header - always visible */}
-        <div className="flex items-center justify-between p-3">
+        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
           <CollapsibleTrigger asChild>
-            <button className="flex items-center gap-2 hover:text-primary transition-colors">
+            <button type="button" className="flex min-w-0 items-center gap-2 text-left hover:text-primary transition-colors">
               {isExpanded ? (
                 <ChevronDown className="h-4 w-4" />
               ) : (
@@ -215,7 +215,7 @@ export function SampleRecordingsManager({
             </button>
           </CollapsibleTrigger>
           
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             <Button
               variant="ghost"
               size="sm"

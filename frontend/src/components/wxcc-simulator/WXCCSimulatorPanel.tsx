@@ -315,52 +315,43 @@ export function WXCCSimulatorPanel() {
                              state.statusError?.includes('connect');
 
   return (
-    <div className="h-full flex flex-col p-6 space-y-6 overflow-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">WXCC Simulator</h2>
-          <p className="text-muted-foreground">
-            Manage simulated tasks and recordings for testing
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={refreshAll}
-            disabled={state.isLoadingStatus || state.isLoadingTasks}
-          >
-            {(state.isLoadingStatus || state.isLoadingTasks) ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <RefreshCw className="h-4 w-4 mr-2" />
-            )}
-            Refresh
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowSeedDialog(true)}
-            disabled={isSimulatorDisabled || state.isLoadingStatus}
-          >
-            <Database className="h-4 w-4 mr-2" />
-            Seed Data
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowResetDialog(true)}
-            disabled={isSimulatorDisabled || state.isLoadingStatus || state.tasks.length === 0}
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            Reset
-          </Button>
-        </div>
+    <div className="min-w-0 w-full max-w-full space-y-5">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={refreshAll}
+          disabled={state.isLoadingStatus || state.isLoadingTasks}
+        >
+          {(state.isLoadingStatus || state.isLoadingTasks) ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <RefreshCw className="mr-2 h-4 w-4" />
+          )}
+          Refresh
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowSeedDialog(true)}
+          disabled={isSimulatorDisabled || state.isLoadingStatus}
+        >
+          <Database className="mr-2 h-4 w-4" />
+          Seed data
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setShowResetDialog(true)}
+          disabled={isSimulatorDisabled || state.isLoadingStatus || state.tasks.length === 0}
+        >
+          <Trash2 className="mr-2 h-4 w-4" />
+          Reset
+        </Button>
       </div>
 
       {/* Server URL Configuration */}
-      <div className="bg-muted/50 rounded-lg p-4 space-y-3">
+      <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Server className="h-4 w-4" />
           Server Configuration
@@ -393,8 +384,8 @@ export function WXCCSimulatorPanel() {
           </div>
         </div>
         {state.status?.api_base_url ? (
-          <div className="space-y-2 text-xs font-mono bg-background/80 rounded-md p-3 border">
-            <p className="text-muted-foreground font-sans text-xs font-medium">Revup / Telco env (copy)</p>
+          <div className="space-y-2 rounded-md border bg-background/80 p-3 text-xs font-mono break-all">
+            <p className="font-sans text-xs font-medium text-muted-foreground">Revup / Telco env (copy)</p>
             <p>WXCC_SIMULATOR_BASE_URL={state.status.api_base_url}</p>
             <p>WXCC_SIMULATOR_PUBLIC_URL={state.status.api_base_url}</p>
             {state.status.webex_connector_url ? (
@@ -420,8 +411,7 @@ export function WXCCSimulatorPanel() {
         </div>
       )}
 
-      {/* Status and Statistics Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid min-w-0 gap-5">
         <SimulatorStatusCard
           status={state.status}
           isLoading={state.isLoadingStatus}
@@ -432,8 +422,8 @@ export function WXCCSimulatorPanel() {
       </div>
 
       {/* API verification */}
-      <div className="border rounded-lg p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="rounded-lg border p-4 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h3 className="text-sm font-medium">API verification</h3>
             <p className="text-xs text-muted-foreground">
