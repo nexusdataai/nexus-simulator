@@ -256,6 +256,41 @@ class TelcoBackboneMixin:
             vendor_code=vid_in or default_vid,
         )
 
+        existing = await self.get_backbone_artifacts()
+        scoped = bool(sys_arg) and bool(existing.get("tables") or existing.get("files"))
+        if scoped:
+            keep_keys = set(sys_arg)
+            old_src = dict(existing.get("table_sources") or {})
+            old_tables = dict(existing.get("tables") or {})
+            for tname, sk in list(old_src.items()):
+                if sk in keep_keys:
+                    old_tables.pop(tname, None)
+                    old_src.pop(tname, None)
+            old_tables.update(backbone.get("tables") or {})
+            old_src.update(backbone.get("table_sources") or {})
+            backbone["tables"] = old_tables
+            backbone["table_sources"] = old_src
+            old_files = [f for f in (existing.get("files") or []) if str(f.get("system_key") or "") not in keep_keys]
+            backbone["files"] = old_files + list(backbone.get("files") or [])
+            old_streams = dict(existing.get("streams") or {})
+            old_ss = dict(existing.get("stream_sources") or {})
+            for topic, sk in list(old_ss.items()):
+                if sk in keep_keys:
+                    old_streams.pop(topic, None)
+                    old_ss.pop(topic, None)
+            old_streams.update(backbone.get("streams") or {})
+            old_ss.update(backbone.get("stream_sources") or {})
+            backbone["streams"] = old_streams
+            backbone["stream_sources"] = old_ss
+            old_sys = list(existing.get("systems") or [])
+            for sk in backbone.get("systems") or []:
+                if sk not in old_sys:
+                    old_sys.append(sk)
+            backbone["systems"] = old_sys
+            va = dict(existing.get("vendor_api_index") or {})
+            va.update(backbone.get("vendor_api_index") or {})
+            backbone["vendor_api_index"] = va
+
         run_id = str(uuid.uuid4())
         generated_at = datetime.now(timezone.utc).isoformat()
         backbone["run_id"] = run_id
@@ -292,6 +327,22 @@ class TelcoBackboneMixin:
         mod = import_module(f"nexus_simulator.plugins.{svc_name}.tables")
         build_fn = getattr(mod, build_fn_name)
         legacy_map = build_fn(pool) if include_legacy_tables else {}
+        if not include_legacy_tables and scoped:
+            for t in self._tables or []:
+                if getattr(t, "schema_name", None) == (getattr(self, "LEGACY_SCHEMA", None) or {
+                    "bss": "bss_crm",
+                    "nss": "nss_core",
+                    "oss": "oss_network",
+                }.get(svc_name, f"{svc_name}_core")):
+                    try:
+                        page = await self.get_object_records(t.schema_name, t.table_name, 5000, 0)
+                        rows = page.get("rows") if isinstance(page, dict) else None
+                        if rows is None and isinstance(page, list):
+                            rows = page
+                        if rows:
+                            legacy_map[t.table_name] = list(rows)
+                    except Exception:
+                        pass
         if include_legacy_tables and profile == "billing":
             from nexus_simulator.telco_backbone.billing import LEGACY_BILLING_TABLES
 

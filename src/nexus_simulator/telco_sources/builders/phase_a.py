@@ -37,162 +37,68 @@ def _product_rows(profile: TelcoSourceProfile) -> list[list]:
     return rows
 
 
-def build_crm(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
-    cols = [
-        "CUSTOMER_ID",
-        "FULL_NAME",
-        "SEGMENT",
-        "ACCOUNT_TYPE",
-        "REGION",
-        "ACTIVATION_DATE",
-        "STATUS",
-        "KYC_STATUS",
-    ]
-    rows = []
-    for cid in pools.customer_ids[: min(20, len(pools.customer_ids))]:
-        plan_name, _, _, acct, _ = pools.customer_plan[cid]
-        rows.append(
-            [
-                atlas_customer_id(pools, cid),
-                f"Subscriber {cid}",
-                pools.customer_segment[cid],
-                acct,
-                pools.customer_region[cid],
-                pools.date_str(800, 30),
-                "ACTIVE",
-                "VERIFIED",
-            ]
+def _artifacts_from_sobject_bundle(system_key: str, layer: str, bundle: dict) -> List[Artifact]:
+    out: List[Artifact] = []
+    for tname, rows in (bundle.get("tables") or {}).items():
+        if not rows:
+            continue
+        cols = list(rows[0].keys())
+        matrix = [[r.get(c) for c in cols] for r in rows]
+        out.append(
+            Artifact(
+                system_key,
+                layer,  # type: ignore[arg-type]
+                "Table",
+                tname,
+                table_name=tname,
+                columns=cols,
+                rows=matrix,
+            )
         )
-    trace = trace_customer_internal(pools)
-    trace_c = atlas_customer_id(pools, trace)
-    api_body = {
-        "id": trace_c,
-        "@type": "Customer",
-        "name": "Faisal Al-Harbi",
-        "status": "Approved",
-        "engagedParty": {"id": "P-55120", "@referredType": "Individual"},
-        "account": [{"id": "BA-7781203", "name": "Postpaid billing account", "@referredType": "BillingAccount"}],
-        "characteristic": [
-            {"name": "segment", "value": pools.customer_segment[trace]},
-            {"name": "tenureMonths", "value": pools.customer_tenure[trace]},
-            {"name": "region", "value": pools.customer_region[trace]},
-        ],
-        "validFor": {"startDateTime": "2024-08-14T09:12:00+03:00"},
-    }
-    csv_lines = ["Id,Name,Segment__c,Account_Type__c,Region__c,Activation_Date__c,Status__c,KYC_Status__c"]
-    for r in rows[:5]:
-        csv_lines.append(f"{r[0]},Subscriber,{r[2]},{r[3]},{r[4]},{r[5]},{r[6]},{r[7]}")
-    return [
-        Artifact(
-            "CRM / customer master",
-            "BSS",
-            "Table",
-            "CRM.CUSTOMER_PROFILE",
-            table_name="CRM.CUSTOMER_PROFILE",
-            columns=cols,
-            rows=rows,
-        ),
-        Artifact(
-            "CRM / customer master",
-            "BSS",
-            "API",
-            f"customer_{trace_c}",
-            api_method="GET",
-            api_path=f"/tmf-api/customerManagement/v5/customer/{trace_c}",
-            api_body=api_body,
-        ),
-        Artifact(
-            "CRM / customer master",
-            "BSS",
-            "File",
-            "customer_extract.csv",
-            mime="text/csv",
-            content="\n".join(csv_lines) + "\n",
-            file_path="incoming/bss/crm/customer_extract.csv",
-        ),
-    ]
+    for f in bundle.get("files") or []:
+        out.append(
+            Artifact(
+                system_key,
+                layer,  # type: ignore[arg-type]
+                "File",
+                str(f.get("name") or "extract"),
+                mime="text/csv" if str(f.get("name") or "").endswith(".csv") else "application/json",
+                content=str(f.get("content") or ""),
+                file_path=str(f.get("path") or ""),
+            )
+        )
+    for topic, events in (bundle.get("streams") or {}).items():
+        out.append(
+            Artifact(
+                system_key,
+                layer,  # type: ignore[arg-type]
+                "Stream",
+                topic,
+                stream_topic=topic,
+                stream_events=list(events),
+            )
+        )
+    return out
+
+
+def build_crm(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    from nexus_simulator.telco_backbone.bss_sobjects import build_crm_sobjects
+
+    return _artifacts_from_sobject_bundle("CRM / customer master", "BSS", build_crm_sobjects(pools))
 
 
 def build_product_catalog(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
-    cols = ["OFFER_ID", "OFFER_NAME", "OFFER_TYPE", "PRICE_SAR", "RECURRENCE", "DATA_GB", "VOICE_MIN", "LIFECYCLE"]
-    rows = _product_rows(profile)
-    offer = profile.products[1].offer_id if len(profile.products) > 1 else "PO-POST-499"
-    return [
-        Artifact(
-            "Product catalog",
-            "BSS",
-            "Table",
-            "PC.PRODUCT_OFFERING",
-            table_name="PC.PRODUCT_OFFERING",
-            columns=cols,
-            rows=rows,
-        ),
-        Artifact(
-            "Product catalog",
-            "BSS",
-            "API",
-            f"offering_{offer}",
-            api_method="GET",
-            api_path=f"/tmf-api/productCatalogManagement/v5/productOffering/{offer}",
-            api_body={
-                "id": offer,
-                "@type": "ProductOffering",
-                "name": profile.products[1].name if len(profile.products) > 1 else "Postpaid 499",
-                "lifecycleStatus": "Launched",
-            },
-        ),
-    ]
+    from nexus_simulator.telco_backbone.bss_sobjects import build_catalog_epc
+
+    return _artifacts_from_sobject_bundle("Product catalog", "BSS", build_catalog_epc(pools, profile.products))
 
 
 def build_subscriptions(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
-    cols = ["PRODUCT_ID", "CUSTOMER_ID", "MSISDN", "OFFER", "STATUS", "START_DATE", "CONTRACT_END", "INSTALMENTS_LEFT"]
-    rows = []
-    for i, cid in enumerate(pools.customer_ids[:10]):
-        plan_name, _, _, _, _ = pools.customer_plan[cid]
-        rows.append(
-            [
-                f"PRD-900124{5 + i}",
-                atlas_customer_id(pools, cid),
-                atlas_msisdn(pools, cid),
-                plan_name,
-                "active",
-                pools.date_str(400, 30),
-                pools.date_str(30, 0),
-                str(pools.rng().randint(0, 5)),
-            ]
-        )
-    trace = trace_customer_internal(pools)
-    trace_c = atlas_customer_id(pools, trace)
-    return [
-        Artifact(
-            "Subscriptions / installed base",
-            "BSS",
-            "Table",
-            "INV.SUBSCRIBER_PRODUCT",
-            table_name="INV.SUBSCRIBER_PRODUCT",
-            columns=cols,
-            rows=rows,
-        ),
-        Artifact(
-            "Subscriptions / installed base",
-            "BSS",
-            "API",
-            "PRD-9001245",
-            api_method="GET",
-            api_path="/tmf-api/productInventory/v5/product/PRD-9001245",
-            api_body={
-                "id": "PRD-9001245",
-                "@type": "Product",
-                "name": "Postpaid 299",
-                "status": "active",
-                "productCharacteristic": [
-                    {"name": "MSISDN", "value": atlas_msisdn(pools, trace)},
-                    {"name": "IMSI", "value": atlas_imsi(pools, trace)},
-                ],
-                "relatedParty": [{"id": trace_c, "role": "Customer"}],
-            },
-        ),
-    ]
+    from nexus_simulator.telco_backbone.bss_sobjects import build_subscription_sobjects
+
+    return _artifacts_from_sobject_bundle(
+        "Subscriptions / installed base", "BSS", build_subscription_sobjects(pools)
+    )
 
 
 def build_ocs(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
@@ -250,6 +156,20 @@ def build_mediation(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Arti
             content=content,
             file_path="incoming/mediation/MED_USAGE_NORMALISED.csv",
         ),
+        Artifact(
+            "Mediation",
+            "BSS",
+            "Stream",
+            "mediation.usage.normalised",
+            stream_topic="mediation.usage.normalised",
+            stream_events=[
+                {
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                    "key": imsi,
+                    "v": {"record_type": "PGW-CDR", "msisdn": msisdn, "ecgi": f"001-01-{enb[3:]}-1"},
+                }
+            ],
+        ),
     ]
 
 
@@ -265,14 +185,190 @@ def build_care(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]
             columns=["TICKET_ID", "CUSTOMER_ID", "REASON", "STATUS", "CONTACTS_30D"],
             rows=[["CS-240983", trace_c, "network_quality", "open", "3"]],
         ),
+    ]
+
+
+def build_order_management(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
         Artifact(
-            "Customer care / complaints",
+            "Order management",
             "BSS",
-            "API",
-            "CS-240983",
-            api_method="GET",
-            api_path="/tmf-api/troubleTicket/v5/troubleTicket/CS-240983",
-            api_body={"id": "CS-240983", "@type": "TroubleTicket", "status": "inProgress", "relatedParty": [{"id": trace_c}]},
+            "Table",
+            "OM.PRODUCT_ORDER",
+            table_name="OM.PRODUCT_ORDER",
+            columns=["ORDER_ID", "CUSTOMER_ID", "CHANNEL", "STATUS", "SUBMITTED_AT", "COMPLETED_AT"],
+            rows=[["ORD-77821", trace_c, "retail_app", "inProgress", pools.date_str(5, 0), ""]],
+        ),
+        Artifact(
+            "Order management",
+            "BSS",
+            "Table",
+            "OM.ORDER_ITEM",
+            table_name="OM.ORDER_ITEM",
+            columns=["ORDER_ID", "LINE_ID", "ACTION", "OFFER_ID", "MSISDN"],
+            rows=[["ORD-77821", "LI-1", "add", "PO-POST-299", atlas_msisdn(pools, trace_customer_internal(pools))]],
+        ),
+        Artifact(
+            "Order management",
+            "BSS",
+            "Stream",
+            "bss.productorder.events",
+            stream_topic="bss.productorder.events",
+            stream_events=[
+                {
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                    "key": "ORD-77821",
+                    "v": {"event": "OrderStateChange", "status": "inProgress", "customerId": trace_c},
+                }
+            ],
+        ),
+    ]
+
+
+def build_campaign_offers(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
+        Artifact(
+            "Campaign / offers",
+            "BSS",
+            "Table",
+            "MKT.CAMPAIGN_OFFER",
+            table_name="MKT.CAMPAIGN_OFFER",
+            columns=["OFFER_ID", "CUSTOMER_ID", "CAMPAIGN", "CHANNEL", "RESPONSE", "SENT_AT"],
+            rows=[["OFR-4421", trace_c, "WINBACK_Q4", "sms", "ignored", pools.date_str(14, 7)]],
+        ),
+        Artifact(
+            "Campaign / offers",
+            "BSS",
+            "File",
+            "campaign_responses_daily.csv",
+            mime="text/csv",
+            content="customer_id,campaign,channel,response\n"
+            f"{trace_c},WINBACK_Q4,sms,ignored\n",
+            file_path="incoming/bss/campaign/campaign_responses_daily.csv",
+        ),
+    ]
+
+
+def build_billing_invoicing(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
+        Artifact(
+            "Billing / invoicing",
+            "BSS",
+            "Table",
+            "BILL.INVOICE",
+            table_name="BILL.INVOICE",
+            columns=["INVOICE_ID", "CUSTOMER_ID", "CYCLE", "AMOUNT_SAR", "STATUS"],
+            rows=[["INV-202611", trace_c, "2026-11", "312.40", "open"]],
+        ),
+        Artifact(
+            "Billing / invoicing",
+            "BSS",
+            "File",
+            "bill_image.xml",
+            mime="application/xml",
+            content=f"<Bill><Account>{trace_c}</Account><Total>312.40</Total></Bill>",
+            file_path="incoming/bss/billing/bill_image.xml",
+        ),
+    ]
+
+
+def build_payments_and_collections(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
+        Artifact(
+            "Payments and collections",
+            "BSS",
+            "Table",
+            "PAY.PAYMENT",
+            table_name="PAY.PAYMENT",
+            columns=["PAYMENT_ID", "CUSTOMER_ID", "AMOUNT_SAR", "RESULT", "DUNNING_STAGE"],
+            rows=[["PAY-99102", trace_c, "312.40", "success", "none"]],
+        ),
+    ]
+
+
+def build_cdp(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
+        Artifact(
+            "Customer data platform / event hub",
+            "BSS",
+            "Table",
+            "CDP.UNIFIED_PROFILE",
+            table_name="CDP.UNIFIED_PROFILE",
+            columns=["PROFILE_ID", "CUSTOMER_ID", "CONSENT_MARKETING", "ENGAGEMENT_SCORE"],
+            rows=[["UP-55120", trace_c, "opt_in", "72"]],
+        ),
+        Artifact(
+            "Customer data platform / event hub",
+            "BSS",
+            "Stream",
+            "cdp.customer.events",
+            stream_topic="cdp.customer.events",
+            stream_events=[
+                {
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                    "key": trace_c,
+                    "v": {"event": "page_view", "screen": "plan_compare"},
+                }
+            ],
+        ),
+        Artifact(
+            "Customer data platform / event hub",
+            "BSS",
+            "File",
+            "events_hourly.jsonl",
+            mime="application/json",
+            content='{"customerId": "' + trace_c + '", "event": "login"}\n',
+            file_path="incoming/bss/cdp/events_hourly.jsonl",
+        ),
+    ]
+
+
+def build_mnp_port_out(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace = trace_customer_internal(pools)
+    msisdn = atlas_msisdn(pools, trace)
+    return [
+        Artifact(
+            "MNP / port-out",
+            "BSS",
+            "File",
+            "mnp_port_out_batch.csv",
+            mime="text/csv",
+            content=f"msisdn,donor,recipient,status,window_start\n{msisdn},NIMBUS,OTHER,pending,2026-11-10T08:00:00Z\n",
+            file_path="incoming/bss/mnp/mnp_port_out_batch.csv",
+        ),
+    ]
+
+
+def build_digital_app_web(pools: TelcoPools, profile: TelcoSourceProfile) -> List[Artifact]:
+    trace_c = atlas_customer_id(pools, trace_customer_internal(pools))
+    return [
+        Artifact(
+            "Digital (app / web)",
+            "BSS",
+            "Stream",
+            "digital.clickstream",
+            stream_topic="digital.clickstream",
+            stream_events=[
+                {
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                    "key": trace_c,
+                    "v": {"sessionId": "sess-442", "screen": "cancel_line", "action": "view"},
+                }
+            ],
+        ),
+        Artifact(
+            "Digital (app / web)",
+            "BSS",
+            "File",
+            "app_sessions.json",
+            mime="application/json",
+            content='{"sessions": [{"customerId": "' + trace_c + '", "durationSec": 480}]}',
+            file_path="incoming/bss/digital/app_sessions.json",
         ),
     ]
 
@@ -458,9 +554,16 @@ PHASE_A_BUILDERS = {
     "CRM / customer master": build_crm,
     "Product catalog": build_product_catalog,
     "Subscriptions / installed base": build_subscriptions,
+    "Order management": build_order_management,
     "Online charging (OCS / CCS / CHF)": build_ocs,
     "Mediation": build_mediation,
+    "Billing / invoicing": build_billing_invoicing,
+    "Payments and collections": build_payments_and_collections,
     "Customer care / complaints": build_care,
+    "Campaign / offers": build_campaign_offers,
+    "Customer data platform / event hub": build_cdp,
+    "MNP / port-out": build_mnp_port_out,
+    "Digital (app / web)": build_digital_app_web,
     "Element manager: Fault (FM)": build_enm_fm,
     "Element manager: Performance (PM)": build_enm_pm,
     "PM / statistics warehouse": build_kpi_warehouse,

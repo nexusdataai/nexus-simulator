@@ -186,13 +186,22 @@ export default function SystemsPage() {
   const openSimulator = (simId: string) => {
     const def = simById(simId);
     const tab = def?.domain ?? pageTab;
-    const qs = tab === 'supply-chain' ? '' : `?tab=${tab}`;
+    const params = new URLSearchParams();
+    if (tab !== 'supply-chain') params.set('tab', tab);
+    if (tab === 'telecom' && def?.telecomLayer) params.set('layer', def.telecomLayer);
+    const qs = params.toString() ? `?${params.toString()}` : '';
     nav(`/simulators/${simId}${qs}`);
   };
 
   const backToCatalog = () => {
     const tab = sim?.domain ?? pageTab;
-    nav(tab === 'supply-chain' ? '/simulators' : `/simulators?tab=${tab}`);
+    if (tab === 'supply-chain') {
+      nav('/simulators');
+      return;
+    }
+    const params = new URLSearchParams({ tab });
+    if (tab === 'telecom' && sim?.telecomLayer) params.set('layer', sim.telecomLayer);
+    nav(`/simulators?${params.toString()}`);
   };
 
   if (id && !sim) {

@@ -11,13 +11,23 @@ from nexus_simulator.plugins.telco_seed_pools import TelcoPools
 from nexus_simulator.telco_sources.identity import atlas_imsi, atlas_msisdn
 
 
+def practice_table_min_rows(pools: TelcoPools | None = None) -> int:
+    """Minimum rows for BSS practice tables (CRM, catalog, subscriptions, fixtures)."""
+    try:
+        floor = int(os.getenv("TELCO_TABLE_MIN_ROWS", "2000"))
+    except ValueError:
+        floor = 2000
+    return max(8, floor)
+
+
 def billing_file_min_rows(pools: TelcoPools) -> int:
     """Minimum data rows per billing input file (excluding header)."""
     try:
-        floor = int(os.getenv("TELCO_BILLING_FILE_MIN_ROWS", "25"))
+        raw = os.getenv("TELCO_BILLING_FILE_MIN_ROWS")
+        floor = int(raw) if raw not in (None, "") else practice_table_min_rows(pools)
     except ValueError:
-        floor = 25
-    return max(8, min(floor, len(pools.customer_ids) * max(1, min(pools.history_days, 14))))
+        floor = practice_table_min_rows(pools)
+    return max(8, floor)
 
 
 def _customers(pools: TelcoPools, n: int) -> Iterable[tuple[str, str, str]]:

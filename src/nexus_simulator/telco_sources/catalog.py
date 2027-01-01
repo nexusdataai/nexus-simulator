@@ -65,29 +65,9 @@ def default_profile() -> TelcoSourceProfile:
 
 
 def default_products() -> list[TelcoProductOffer]:
-    return [
-        TelcoProductOffer(
-            offer_id="PO-POST-299",
-            name="Postpaid 299",
-            price_sar=299.0,
-            data_gb=25.0,
-            linked_systems=["Product catalog", "Subscriptions / installed base"],
-        ),
-        TelcoProductOffer(
-            offer_id="PO-POST-499",
-            name="Postpaid 499",
-            price_sar=499.0,
-            data_gb=60.0,
-            linked_systems=["Product catalog", "Subscriptions / installed base"],
-        ),
-        TelcoProductOffer(
-            offer_id="PO-ADD-STREAMPLUS",
-            name="StreamPlus VIP add-on",
-            offer_type="add-on",
-            price_sar=30.0,
-            linked_systems=["Product catalog"],
-        ),
-    ]
+    from nexus_simulator.telco_backbone.product_dictionary import dict_as_offers
+
+    return dict_as_offers()
 
 
 def zain_profile() -> TelcoSourceProfile:

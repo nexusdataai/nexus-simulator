@@ -214,7 +214,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<T> {
   const base = await apiBase();
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);

@@ -197,7 +197,7 @@ The **default** telecom product surface is three FDW plugins: **BSS**, **NSS**, 
 
 | Plugin | Legacy schema (normalized) | Atlas backbone schema | API prefix | Registry key |
 | --- | --- | --- | --- | --- |
-| BSS | `bss_crm` | `telco_atlas_bss` | `/api/v1/bss-simulator` | `bss` |
+| BSS (13 product simulators) | `bss_crm` | `telco_atlas_bss` | `/api/v1/bss-simulator` (+ `/subsystems/{slug}`) | `bss-{slug}` |
 | NSS | `nss_core` | `telco_atlas_nss` | `/api/v1/nss-simulator` | `nss` |
 | OSS | `oss_network` | `telco_atlas_oss` | `/api/v1/oss-simulator` | `oss` |
 

@@ -117,10 +117,7 @@ def apply_kenan_billing_overlays(
             stream_sources[topic] = system_key
 
         if dels.get("Table") and system_key in {
-            "CRM / customer master",
             "Order management",
-            "Subscriptions / installed base",
-            "Product catalog",
             "Customer care / complaints",
             "Billing / invoicing",
         }:

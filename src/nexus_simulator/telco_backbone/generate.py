@@ -17,6 +17,7 @@ from nexus_simulator.telco_sources.identity import (
     trace_customer_internal,
 )
 from nexus_simulator.telco_backbone.atlas_catalog import load_atlas_catalog
+from nexus_simulator.telco_backbone.bss_sobjects import SOBJECT_SYSTEM_KEYS, apply_sobject_family
 from nexus_simulator.telco_backbone.file_enrichment import billing_file_min_rows, enrich_file_content
 from nexus_simulator.telco_backbone.fixtures import FixtureBundle, load_sample_fixtures
 from nexus_simulator.telco_backbone.vendor_paths import normalize_vendor_route_path, vendor_lookup_key
@@ -177,6 +178,22 @@ def generate_layer_backbone(
             "vendor_code": sys_vid,
             "vendor_label": sys_label,
         }
+
+        if system_key in SOBJECT_SYSTEM_KEYS:
+            from nexus_simulator.telco_sources.catalog import default_profile
+
+            apply_sobject_family(
+                system_key,
+                pools,
+                dfilter=dfilter,
+                tables=tables,
+                table_sources=table_sources,
+                files=files,
+                streams=streams,
+                stream_sources=stream_sources,
+                products=list(default_profile().products or []),
+            )
+            continue
 
         if "Table" in dfilter and dels.get("Table"):
             t = dels["Table"]

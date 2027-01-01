@@ -15,6 +15,8 @@ import { RowsSheet } from '@/components/sim/RowsSheet';
 import { PreviewModal, type PreviewTarget } from '@/components/sim/PreviewModal';
 import { SystemHeader, SystemFacts } from '@/components/sim/SystemHeader';
 import type { SimulatorDef } from '@/config/simulators';
+import { bssSimBySlug } from '@/config/bssSimulators';
+import { BssIntegrationPanel } from '@/components/sim/BssIntegrationPanel';
 import { useLoad } from '@/hooks/useLoad';
 import { dateTime, errorText, num } from '@/core/format';
 import { absoluteUrl, sendRaw, systemApi, type BackboneCatalog, type BackboneSummary } from '@/services/api';
@@ -224,8 +226,13 @@ function ConfigureDialog({ catalog, cfg, setCfg, onClose, onGenerate, generating
 
 /* ------------------------------------------------------------------ panel */
 
+function backboneApiPath(sim: SimulatorDef): string {
+  if (sim.atlasSlug) return '/api/v1/bss-simulator';
+  return sim.apiPath;
+}
+
 export function BackbonePanel({ sim, billingOnly }: { sim: SimulatorDef; billingOnly?: boolean }) {
-  const api = React.useMemo(() => systemApi(sim.apiPath), [sim.apiPath]);
+  const api = React.useMemo(() => systemApi(backboneApiPath(sim)), [sim]);
   const catalog = useLoad(api.backboneCatalog, [api]);
   const status = useLoad(api.backboneStatus, [api]);
   const summary = useLoad<BackboneSummary>(() => api.backboneSummary().catch(() => ({})), [api]);
@@ -245,7 +252,9 @@ export function BackbonePanel({ sim, billingOnly }: { sim: SimulatorDef; billing
     if (!catalog.data) return;
     if (!cfg) {
       const base = initialConfig(catalog.data);
-      if (billingOnly) {
+      if (sim.systemKey) {
+        setCfg({ ...base, included: new Set([sim.systemKey]) });
+      } else if (billingOnly) {
         const billing = new Set(catalog.data.systems.filter(s => s.billing).map(s => s.system_key));
         setCfg({ ...base, included: billing.size ? billing : base.included });
       } else setCfg(base);
@@ -258,23 +267,29 @@ export function BackbonePanel({ sim, billingOnly }: { sim: SimulatorDef; billing
     [cat],
   );
   const isBillingFamily = (key?: string | null) => !billingOnly || (key ? billingFamilies.has(key) : false);
+  const isSubsystemFamily = (key?: string | null) => !sim.systemKey || key === sim.systemKey;
   const sum = summary.data?.run_id ? summary.data : null;
   const atlasSchema = cat ? `telco_atlas_${cat.layer.toLowerCase()}` : '';
-  const allTables = objects.data || [];
+  const allTablesRaw = objects.data || [];
+  const tableForSubsystem = (t: TableListRow) =>
+    !sim.systemKey || t.system_key === sim.systemKey;
+  const allTables = sim.systemKey
+    ? allTablesRaw.filter(t => tableForSubsystem(t) && t.schemaName === atlasSchema)
+    : allTablesRaw;
   const billingRows = (list: TableListRow[]) =>
     module === 'billing' ? list.filter(t => t.applications?.includes('billing')) : list;
   const atlasTables = billingRows(allTables.filter(t => t.schemaName === atlasSchema));
   const files = React.useMemo(
-    () => (sum?.files || []).filter(f => isBillingFamily(f.system_key)),
-    [sum?.files, billingOnly, billingFamilies],
+    () => (sum?.files || []).filter(f => isSubsystemFamily(f.system_key) && isBillingFamily(f.system_key)),
+    [sum?.files, billingOnly, billingFamilies, sim.systemKey],
   );
   const apis = React.useMemo(
-    () => (sum?.apis || []).filter(a => isBillingFamily(a.system_key)),
-    [sum?.apis, billingOnly, billingFamilies],
+    () => (sum?.apis || []).filter(a => isSubsystemFamily(a.system_key) && isBillingFamily(a.system_key)),
+    [sum?.apis, billingOnly, billingFamilies, sim.systemKey],
   );
   const streams = React.useMemo(
-    () => (sum?.streams || []).filter(s => isBillingFamily(s.system_key)),
-    [sum?.streams, billingOnly, billingFamilies],
+    () => (sum?.streams || []).filter(s => isSubsystemFamily(s.system_key) && isBillingFamily(s.system_key)),
+    [sum?.streams, billingOnly, billingFamilies, sim.systemKey],
   );
   const vendorName = (code?: string | null) => (code ? `${cat?.vendors[code] || code} (${code})` : '—');
 
@@ -371,7 +386,39 @@ export function BackbonePanel({ sim, billingOnly }: { sim: SimulatorDef; billing
       {catalog.error && <InlineError onRetry={catalog.reload}>Could not load the backbone catalog. {catalog.error}</InlineError>}
       {status.error && <InlineError onRetry={status.reload}>Could not load the status. {status.error}</InlineError>}
 
-      <SystemFacts status={status.data} extra={status.data?.backbone_run_id ? [{ label: 'Generation run', value: status.data.backbone_run_id, mono: true }] : []} />
+      <SystemFacts
+        status={sim.systemKey && status.data ? {
+          ...status.data,
+          table_count: atlasTables.length,
+          tables_with_data: atlasTables.filter(t => (t.rowCount || 0) > 0).length,
+          total_rows: atlasTables.reduce((n, t) => n + (t.rowCount || 0), 0),
+          file_count: files.length,
+          api_count: apis.length,
+          stream_count: streams.length,
+        } : status.data}
+        extra={status.data?.backbone_run_id ? [{ label: 'Generation run', value: status.data.backbone_run_id, mono: true }] : []}
+      />
+
+      {sim.atlasSlug && (() => {
+        const b = bssSimBySlug(sim.atlasSlug);
+        if (!b) return null;
+        return (
+          <>
+            <section aria-label="Core objects" className="space-y-2">
+              <h2 className="text-md font-medium text-foreground">Core objects</h2>
+              <ul className="list-inside list-disc text-sm text-muted-foreground">
+                {b.coreObjects.map(o => (
+                  <li key={o}>{o}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">
+                Surfaces: {b.surfaces.join(' · ')} · {b.vendorProduct}
+              </p>
+            </section>
+            <BssIntegrationPanel sim={sim} />
+          </>
+        );
+      })()}
 
       <section aria-label="Generated data" className="space-y-3">
         <Toolbar>
@@ -381,7 +428,7 @@ export function BackbonePanel({ sim, billingOnly }: { sim: SimulatorDef; billing
             onChange={v => { setView(v); setQ(''); }}
             options={[
               { value: 'generated', label: 'Generated tables', count: atlasTables.length },
-              { value: 'all', label: 'All tables', count: allTables.length },
+              ...(sim.systemKey ? [] : [{ value: 'all' as const, label: 'All tables', count: allTables.length }]),
               { value: 'files', label: 'Files', count: files.length },
               { value: 'apis', label: 'APIs', count: apis.length },
               { value: 'streams', label: 'Streams', count: streams.length },

@@ -35,6 +35,9 @@ def test_generate_phase_a_artifacts():
     assert "Table" in deliveries
     assert "File" in deliveries
     assert bundle.lineage.get("customer_id", "").startswith("C-")
+    bss = [a for a in bundle.artifacts if a.layer == "BSS"]
+    assert bss
+    assert not any(a.api_path and "/tmf-api/" in a.api_path for a in bss if a.delivery == "API")
 
 
 @pytest.mark.asyncio
@@ -45,6 +48,7 @@ async def test_telco_sources_service_seed():
     summary = await svc.seed_data()
     assert summary["artifacts"] > 0
     index = await svc.get_tmf_index()
-    assert any("/tmf-api/customerManagement" in k for k in index)
+    # BSS phase_a builders no longer emit /tmf-api; legacy OSS/NSS phase_a may still index TMF routes.
+    assert isinstance(index, dict)
     bundle = await svc.get_bundle()
     assert bundle and bundle.get("lineage")

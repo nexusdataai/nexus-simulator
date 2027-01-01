@@ -5,10 +5,11 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from ..vendor_catalog import build_system_catalog
+from nexus_simulator.plugins.bss_subsystems import BSS_SUBSYSTEMS
 
 router = APIRouter(prefix="/api/v1/simulators", tags=["simulators"])
 
-_PRIMARY = ("sfdc", "oracle", "sap", "external", "tpm", "sourcing", "bss", "nss", "oss", "wxcc")
+_PRIMARY = ("sfdc", "oracle", "sap", "external", "tpm", "sourcing", "nss", "oss", "wxcc")
 
 _LEGACY_TELCO = ("telco_golden", "telco_sources")
 
@@ -93,6 +94,19 @@ async def list_simulators(request: Request):
             continue
         status = await _catalog_status(svc, name)
         items.append({"service": name, **status})
+    bss = sim.registry.get("bss")
+    if bss is not None:
+        bss_status = await _catalog_status(bss, "bss")
+        for sub in BSS_SUBSYSTEMS:
+            slug = sub["slug"]
+            items.append(
+                {
+                    "service": f"bss-{slug}",
+                    "bss_slug": slug,
+                    "bss_parent": "bss",
+                    **bss_status,
+                }
+            )
     for name in _LEGACY_TELCO:
         svc = sim.registry.get(name)
         if svc is None:
@@ -113,6 +127,14 @@ async def get_simulator(service: str, request: Request):
             raise HTTPException(status_code=404, detail="simulator not found: wxcc")
         status = await _wxcc_catalog_status(wxcc)
         return {"service": service, **status, "tables": []}
+
+    if service.startswith("bss-"):
+        slug = service[4:]
+        parent = sim.registry.get("bss")
+        if parent is None or not any(s["slug"] == slug for s in BSS_SUBSYSTEMS):
+            raise HTTPException(status_code=404, detail=f"simulator not found: {service}")
+        status = await _catalog_status(parent, "bss")
+        return {"service": service, "bss_slug": slug, **status, "tables": []}
 
     svc = sim.registry.get(service)
     if svc is None:
